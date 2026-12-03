@@ -45,7 +45,8 @@ function OcrNote({ ocr, k, optional }: { ocr: Ocr | null; k: string; optional?: 
 }
 
 /**
- * Formulir pencatatan surat keluar (seperti surat masuk): data dari surat yang sudah ditandatangani, bukan isinya.
+ * Formulir pencatatan surat keluar (seperti surat masuk): data surat, bukan isinya. Boleh dicatat sebelum surat ditandatangani
+ * (mis. untuk mengambil nomor yang akan dicetak); pindaian tidak wajib pada tahap itu dan diunggah setelah ditandatangani.
  * `withFiles`: tampilkan pindaian surat bertanda tangan, yang juga dapat dibaca otomatis (OCR atau Gemini AI) untuk
  * mengisi nomor, tanggal, perihal, tujuan, jenis, sifat, lampiran, klasifikasi, dan penanda tangan.
  */
@@ -124,8 +125,8 @@ export function RecordForm({ initial, existingNomor, withFiles, pending, submitL
         <Card><CardContent className="flex flex-col gap-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 flex-col gap-1">
-              <h2 className="text-base font-bold">Pindaian surat yang sudah ditandatangani</h2>
-              <p className="text-sm text-muted-foreground">Pilih pindaiannya, lalu sistem mengisi formulir dari halaman pertama: nomor, tanggal, perihal, tujuan, jenis, sifat, lampiran, dan penanda tangan.</p>
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-bold">Pindaian surat bertanda tangan <Badge>Tidak wajib</Badge></h2>
+              <p className="text-sm text-muted-foreground">Belum ditandatangani kepala instansi? Lewati bagian ini: simpan dahulu (mis. untuk mengambil nomor yang akan dicetak), lalu unggah pindaiannya setelah ditandatangani. Bila pindaian sudah ada, sistem dapat mengisi formulir dari halaman pertama: nomor, tanggal, perihal, tujuan, jenis, sifat, lampiran, dan penanda tangan.</p>
             </div>
             {ocr && <Badge tone={ocr.quality.engine === 'gemini' ? 'yellow' : 'neutral'} className="shrink-0">{ocr.quality.engine === 'gemini' ? 'Dibaca dengan Gemini AI' : 'Dibaca dengan pembaca bawaan'}</Badge>}
           </div>
@@ -143,7 +144,7 @@ export function RecordForm({ initial, existingNomor, withFiles, pending, submitL
               </div>
             </div>
           )}
-          <FilePicker files={files} onChange={setFiles} accept=".pdf,.png,.jpg,.jpeg" label="Tambah file lain" hint="PDF atau foto. Boleh menyusul, tetapi wajib ada sebelum pengiriman dicatat." />
+          <FilePicker files={files} onChange={setFiles} accept=".pdf,.png,.jpg,.jpeg" label="Tambah file lain" hint="PDF atau foto. Boleh menyusul setelah surat ditandatangani; baru wajib ada saat pengiriman dicatat." />
         </CardContent></Card>
       )}
       <Card><CardContent className="grid gap-4 sm:grid-cols-2">

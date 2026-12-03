@@ -135,7 +135,7 @@ export function HomePage() {
                       <Panel className="divide-y divide-line">
                         <MiniStat href="/surat-keluar?tampil=belum" n={d.keluar.belum_dikirim} label="Belum dikirim" />
                         <MiniStat href="/surat-keluar?tampil=lengkapi" n={d.keluar.belum_bernomor} label="Belum bernomor" />
-                        <MiniStat href="/surat-keluar?tampil=lengkapi" n={d.keluar.belum_dipindai} label="Belum ada pindaian bertanda tangan" />
+                        <MiniStat href="/surat-keluar?tampil=lengkapi" n={d.keluar.belum_dipindai} label="Menunggu pindaian bertanda tangan" />
                         <p className="flex flex-col gap-0.5 px-5 py-3 text-sm"><span className="text-muted-foreground">Nomor terakhir</span>{d.nomor_terakhir ? <Link href={`/surat-keluar/${d.nomor_terakhir.id}`} className="font-semibold">{d.nomor_terakhir.nomor_surat}</Link> : <span>Belum ada</span>}</p>
                       </Panel>
                     </Section>

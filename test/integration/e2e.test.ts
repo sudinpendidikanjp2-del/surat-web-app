@@ -90,6 +90,10 @@ test('alur wajib dipatuhi: tidak bisa selesai tanpa syarat, tidak bisa setujui t
   await expectStatus(tu.post(`/api/letters-in/${l.id}/arsipkan`), 409);
   // Surat keluar: tidak bisa dikirim sebelum bernomor dan sebelum ada pindaian bertanda tangan.
   const out = await tu.call('POST', '/api/letters-out', outForm({ nomor_mode: 'nanti', perihal: 'Uji', tujuan: 'Kepala', tgl_surat: '2026-10-08' }));
+  // Sebelum ditandatangani: surat dicatat tanpa pindaian (tidak wajib); pindaian baru dibutuhkan untuk pengiriman.
+  const before = await tu.get(`/api/letters-out/${out.id}`);
+  assert.equal(before.letter.status, 'DICATAT');
+  assert.equal(before.signed, false);
   await expectStatus(tu.post(`/api/letters-out/${out.id}/kirim`, { metode: 'Email' }), 400);
   await tu.put(`/api/letters-out/${out.id}`, { nomor_mode: 'manual', nomor_surat: 'UJI/1/2026', perihal: 'Uji', tujuan: 'Kepala', tgl_surat: '2026-10-08' });
   await expectStatus(tu.post(`/api/letters-out/${out.id}/kirim`, { metode: 'Email' }), 400);

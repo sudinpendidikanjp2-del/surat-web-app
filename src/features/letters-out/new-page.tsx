@@ -12,7 +12,7 @@ import { useLetterIn } from '@/features/letters-in/api';
 import { RecordForm, recordBody, type RecordValues } from './record-form';
 
 /**
- * Catat surat keluar yang sudah ditandatangani. Isian dapat datang dari surat masuk (?dari=, surat balasan) atau dari
+ * Catat surat keluar, sebelum atau sesudah ditandatangani (pindaian tidak wajib saat dicatat). Isian dapat datang dari surat masuk (?dari=, surat balasan) atau dari
  * halaman Buat Surat (?perihal=&tujuan=&instansi=&unit=&tgl=&jenis=&nomor=&klasifikasi=&lampiran=&penandatangan=).
  */
 export function NewLetterOutPage() {
@@ -40,7 +40,7 @@ export function NewLetterOutPage() {
   return (
     <Page className="max-w-3xl">
       <PageHeader back={{ href: '/surat-keluar', label: 'Surat Keluar' }} title="Catat surat keluar"
-        intro={l ? `Surat balasan untuk ${l.no_agenda}: ${l.perihal}.` : 'Catat surat yang sudah ditandatangani: nomor, tujuan, perihal, dan hasil pindainya. Pengiriman dicatat setelahnya.'}>
+        intro={l ? `Surat balasan untuk ${l.no_agenda}: ${l.perihal}.` : 'Catat nomor, tujuan, dan perihal surat. Boleh sebelum surat ditandatangani, tanpa pindaian; pindaiannya diunggah setelah ditandatangani, lalu pengiriman dicatat.'}>
         <Button asChild variant="outline"><Link href={dari ? `/buat-surat?dari=${dari}` : '/buat-surat'}><FilePenLineIcon aria-hidden /> Belum ada suratnya? Buat dari Template</Link></Button>
       </PageHeader>
       {dari && src.isPending ? <Loading /> : (

@@ -17,7 +17,7 @@ export function navGroups(user: PublicUser, counts: Counts): NavGroup[] {
         { href: '/', label: 'Beranda', icon: HomeIcon, desc: 'Pekerjaan yang menunggu Anda' },
         { href: '/surat-masuk', label: 'Surat Masuk', icon: InboxIcon, count: counts.masuk, desc: 'Surat yang diterima kantor' },
         ...(can.work(user) ? [{ href: '/pekerjaan', label: 'Pekerjaan Saya', icon: BriefcaseIcon, count: counts.kerja, desc: 'Disposisi dan tugas untuk Anda' }] : []),
-        { href: '/surat-keluar', label: 'Surat Keluar', icon: FileOutputIcon, count: counts.keluar, desc: 'Catatan surat yang ditandatangani dan dikirim kantor' },
+        { href: '/surat-keluar', label: 'Surat Keluar', icon: FileOutputIcon, count: counts.keluar, desc: 'Catatan surat keluar: nomor, pindaian, dan pengiriman' },
         ...(can.writeOut(user) ? [{ href: '/buat-surat', label: 'Buat Surat', icon: FilePenLineIcon, desc: 'Susun surat dari template, unduh Word atau PDF' }] : []),
       ],
     },

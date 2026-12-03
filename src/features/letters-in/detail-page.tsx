@@ -79,7 +79,7 @@ function Detail({ d }: { d: LetterInDetail }) {
     can.disposisi && !fwdTarget && !leaderWaiting && { label: 'Beri Disposisi', desc: 'Kirim arahan kepada unit kerja atau orang tertentu.', onClick: () => open('dispose') },
     can.tugaskan && { label: 'Tugaskan Pegawai', desc: 'Bagikan pekerjaan dengan batas waktu yang jelas.', onClick: () => open('task') },
     can.balas && { label: 'Buat Surat Balasan', desc: 'Susun surat dari template, sudah terisi dari surat ini.', href: `/buat-surat?dari=${l.id}` },
-    can.balas && { label: 'Catat Surat Balasan', desc: 'Catat surat balasan yang sudah ditandatangani.', href: `/surat-keluar/baru?dari=${l.id}` },
+    can.balas && { label: 'Catat Surat Balasan', desc: 'Catat surat balasan, boleh sebelum ditandatangani.', href: `/surat-keluar/baru?dari=${l.id}` },
     can.upload && { label: 'Tambah Dokumen', desc: 'Simpan file pendukung atau hasil pekerjaan.', onClick: () => open('upload') },
     can.konfirmasi && { label: 'Catat Kabar ke Pengirim', desc: 'Catat bahwa pengirim sudah diberi tahu hasilnya.', onClick: () => open('confirm') },
     can.selesaikan && { label: 'Nyatakan Surat Selesai', desc: 'Periksa syarat lalu tutup urusan surat ini.', onClick: () => open('finish') },

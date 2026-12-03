@@ -111,7 +111,7 @@ export function LettersOutPage() {
   ];
   return (
     <Page wide>
-      <PageHeader title="Surat Keluar" intro="Catatan surat yang sudah ditandatangani: nomor, tujuan, pindaian, dan pengirimannya. Untuk menyusun surat dari template, pakai Buat Surat.">
+      <PageHeader title="Surat Keluar" intro="Catatan surat keluar: nomor, tujuan, pindaian setelah ditandatangani, dan pengirimannya. Untuk menyusun surat dari template, pakai Buat Surat.">
         <ExportMenu path="/letters-out" params={apiParams} />
         {can.writeOut(user) && <Button asChild variant="outline"><Link href="/buat-surat"><FilePenLineIcon aria-hidden /> Buat Surat</Link></Button>}
         {can.writeOut(user) && <Button asChild><Link href="/surat-keluar/baru"><PlusIcon aria-hidden /> Catat Surat Keluar</Link></Button>}
@@ -130,7 +130,7 @@ export function LettersOutPage() {
           </div>
         </div>
         <Async q={query} isEmpty={(d) => d.items.length === 0}
-          empty={<div className="p-4"><Empty title={q || view !== 'semua' || ls.filterCount ? 'Tidak ada surat yang cocok' : 'Belum ada surat keluar'} text={can.writeOut(user) ? 'Catat surat yang sudah ditandatangani dengan tombol Catat Surat Keluar.' : undefined} /></div>}>
+          empty={<div className="p-4"><Empty title={q || view !== 'semua' || ls.filterCount ? 'Tidak ada surat yang cocok' : 'Belum ada surat keluar'} text={can.writeOut(user) ? 'Catat surat dengan tombol Catat Surat Keluar, sebelum atau sesudah ditandatangani.' : undefined} /></div>}>
           {(d) => (
             <div className="flex flex-col">
               <OutTable rows={d.items} sel={bulkable ? sel : null} ls={ls} />

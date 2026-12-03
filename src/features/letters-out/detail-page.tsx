@@ -34,13 +34,13 @@ const AKSI_LAMA: Record<string, string> = {
   TTD: 'Dokumen bertanda tangan diunggah', KIRIM: 'Pengiriman dicatat', SELESAI: 'Selesai',
 };
 
-/** Satu langkah berikutnya: bernomor → pindaian bertanda tangan → pengiriman. */
+/** Satu langkah berikutnya: bernomor → (cetak dan tanda tangan di luar aplikasi) → pindaian bertanda tangan → pengiriman. */
 function nextStep(d: LetterOutDetail, open: (k: Dlg) => void): NextStepInfo {
   const l = d.letter; const c = d.can;
   if (l.status === 'DIBATALKAN') return { quiet: true, title: 'Surat ini dibatalkan', desc: l.batal_alasan || undefined };
   if (l.status === 'DIKIRIM') return { quiet: true, title: 'Surat sudah dikirim', desc: `${l.sent_method ? `Lewat ${l.sent_method.toLowerCase()}` : 'Pengiriman dicatat'}${l.sent_at ? `, ${fmtDate(l.sent_at)}` : ''}.` };
   if (!l.nomor_surat) return { title: 'Surat belum bernomor', desc: 'Tulis nomor yang tertera di surat, atau ambil nomor urut berikutnya.', primary: c.edit ? { label: 'Beri Nomor Surat', onClick: () => open('edit') } : undefined };
-  if (!d.signed) return { title: 'Unggah pindaian surat yang sudah ditandatangani', desc: 'PDF atau foto surat yang sudah ditandatangani dan bernomor.', primary: c.unggah ? { label: 'Unggah Pindaian Surat', onClick: () => open('scan') } : undefined };
+  if (!d.signed) return { title: 'Menunggu tanda tangan', desc: 'Cetak dan tandatangani surat. Pindaian belum wajib sebelum surat ditandatangani; unggah setelahnya, karena wajib ada sebelum pengiriman dicatat.', primary: c.unggah ? { label: 'Unggah Pindaian Surat', onClick: () => open('scan') } : undefined };
   if (c.kirim) return { title: 'Surat siap dikirim', desc: 'Catat cara dan tanggal surat dikirim kepada tujuan.', primary: { label: 'Catat Pengiriman', onClick: () => open('send') } };
   return { quiet: true, title: 'Menunggu pengiriman dicatat', desc: 'Pembuat surat atau Tata Usaha mencatat pengirimannya.' };
 }
@@ -157,7 +157,7 @@ function Detail({ d }: { d: LetterOutDetail }) {
                 <Steps label="Tahapan surat keluar" items={[
                   { key: 'catat', label: 'Dicatat', done: true },
                   { key: 'nomor', label: 'Bernomor', done: Boolean(l.nomor_surat) },
-                  { key: 'ttd', label: 'Pindaian bertanda tangan', done: d.signed },
+                  { key: 'ttd', label: 'Ditandatangani (pindaian)', done: d.signed },
                   { key: 'kirim', label: 'Dikirim', done: l.status === 'DIKIRIM' },
                 ]} />
               )}
