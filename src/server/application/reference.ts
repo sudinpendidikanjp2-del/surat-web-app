@@ -1,5 +1,5 @@
-import { forbidden, invalid, notFound } from '@/domain/errors';
-import { isLockedRef, isRefKategori, KODE_KLASIFIKASI, REF_KATEGORI, REF_KEYS, type RefKategori } from '@/domain/reference';
+import { conflict, forbidden, invalid, notFound } from '@/domain/errors';
+import { isLockedRef, isRefKategori, klasifikasiFromNomor, KODE_KLASIFIKASI, REF_KATEGORI, REF_KEYS, type RefKategori } from '@/domain/reference';
 import { can } from '@/domain/roles';
 import { int, str } from '@/domain/validation';
 import { auditFor, runBulk, runRows, type Ctx, type Deps } from './context';
@@ -78,6 +78,21 @@ export function setRefsActive(d: Deps, ctx: Ctx, b: Body) {
     await auditFor(r, ctx, aktif ? 'REFERENSI_DIAKTIFKAN' : 'REFERENSI_DINONAKTIFKAN', 'referensi', id, { massal: true });
   }));
 }
+
+/** Hapus nilai referensi yang belum pernah dipakai surat, disposisi, atau konfirmasi. Yang sudah dipakai cukup dinonaktifkan. */
+async function removeRefOne(d: Deps, ctx: Ctx, id: number) {
+  await d.uow.run(async (r) => {
+    const cur = await r.refs.find(id);
+    if (!cur) throw notFound();
+    if (isLockedRef(cur.kategori, cur.nilai)) throw invalid(`"${cur.nilai}" dipakai sistem dan tidak dapat dihapus`);
+    const n = await r.refs.usage(cur.kategori, cur.nilai);
+    if (n > 0) throw conflict(`"${cur.nilai}" sudah dipakai ${n} data. Nonaktifkan saja agar data lama tetap utuh`);
+    await r.refs.remove(id);
+    await auditFor(r, ctx, 'REFERENSI_DIHAPUS', 'referensi', id, { kategori: cur.kategori, nilai: cur.nilai });
+  });
+}
+export function removeRef(d: Deps, ctx: Ctx, id: number) { requireAdmin(ctx); return removeRefOne(d, ctx, id); }
+export function removeRefs(d: Deps, ctx: Ctx, b: Body) { requireAdmin(ctx); return runBulk(b.ids, (id) => removeRefOne(d, ctx, id)); }
 
 /** Impor: kolom "nilai" (wajib), "keterangan", "urutan". Nilai yang sudah ada dilewati dengan pesan. */
 export function importRefs(d: Deps, ctx: Ctx, kategoriRaw: unknown, rows: Record<string, string>[]) {
@@ -161,6 +176,20 @@ export function setInstansiActive(d: Deps, ctx: Ctx, b: Body) {
   }));
 }
 
+async function removeInstansiOne(d: Deps, ctx: Ctx, id: number) {
+  await d.uow.run(async (r) => {
+    const cur = await r.instansi.find(id);
+    if (!cur) throw notFound();
+    if (cur.milik_sendiri) throw conflict('Instansi kantor sendiri tidak dapat dihapus');
+    if ((cur.jumlah_unit ?? 0) > 0) throw conflict(`"${cur.nama}" masih punya ${cur.jumlah_unit} unit kerja. Hapus unitnya dahulu, atau tandai tidak dipakai`);
+    if ((cur.jumlah_surat ?? 0) > 0) throw conflict(`"${cur.nama}" tercatat pada ${cur.jumlah_surat} surat. Tandai tidak dipakai saja agar surat lama tetap utuh`);
+    await r.instansi.remove(id);
+    await auditFor(r, ctx, 'INSTANSI_DIHAPUS', 'instansi', id, { nama: cur.nama });
+  });
+}
+export function removeInstansi(d: Deps, ctx: Ctx, id: number) { requireManage(ctx); return removeInstansiOne(d, ctx, id); }
+export function removeInstansiMany(d: Deps, ctx: Ctx, b: Body) { requireManage(ctx); return runBulk(b.ids, (id) => removeInstansiOne(d, ctx, id)); }
+
 /** Impor kolom: nama (wajib), singkatan, alamat, telepon, email. */
 export function importInstansi(d: Deps, ctx: Ctx, rows: Record<string, string>[]) {
   requireManage(ctx);
@@ -221,6 +250,18 @@ export function setKlasifikasiActive(d: Deps, ctx: Ctx, b: Body) {
   }));
 }
 
+async function removeKlasifikasiOne(d: Deps, ctx: Ctx, id: number) {
+  await d.uow.run(async (r) => {
+    const cur = await r.klasifikasi.find(id);
+    if (!cur) throw notFound();
+    if ((cur.jumlah_surat ?? 0) > 0) throw conflict(`Kode ${cur.kode} dipakai ${cur.jumlah_surat} surat. Nonaktifkan saja agar surat lama tetap utuh`);
+    await r.klasifikasi.remove(id);
+    await auditFor(r, ctx, 'KLASIFIKASI_DIHAPUS', 'klasifikasi', id, { kode: cur.kode });
+  });
+}
+export function removeKlasifikasi(d: Deps, ctx: Ctx, id: number) { requireManage(ctx); return removeKlasifikasiOne(d, ctx, id); }
+export function removeKlasifikasiMany(d: Deps, ctx: Ctx, b: Body) { requireManage(ctx); return runBulk(b.ids, (id) => removeKlasifikasiOne(d, ctx, id)); }
+
 /** Impor kolom: kode, nama (wajib), keterangan. Kode yang sudah ada diperbarui namanya (mengikuti Kepgub terbaru). */
 export function importKlasifikasi(d: Deps, ctx: Ctx, rows: Record<string, string>[]) {
   requireManage(ctx);
@@ -247,6 +288,17 @@ export async function klasifikasiValue(r: Repos, raw: unknown): Promise<string |
   if (!v) return null;
   if (!KODE_KLASIFIKASI.test(v)) throw invalid('Kode klasifikasi tidak valid');
   return (await r.klasifikasi.canonical(v)) ?? v;
+}
+
+/**
+ * Klasifikasi surat masuk: bila diisi tegas (impor atau API) dipakai itu; bila tidak, diambil dari nomor surat
+ * (mis. "0779/PK.00.00" berisi PK.00.00) selama kodenya terdaftar di Klasifikasi Arsip.
+ */
+export async function klasifikasiOf(r: Repos, nomor: unknown, explicit: unknown): Promise<string | null> {
+  const given = await klasifikasiValue(r, explicit);
+  if (given) return given;
+  const text = String(nomor ?? '').trim();
+  return text ? klasifikasiFromNomor(text, (await r.klasifikasi.options()).map((k) => k.kode)) : null;
 }
 
 /** Contoh file impor: judul kolom dan satu baris contoh. */

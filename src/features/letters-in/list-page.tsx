@@ -10,6 +10,7 @@ import { FilterButtons, SearchForm } from '@/components/app/list-controls';
 import { ExportMenu, FilterPanel, ImportButton, PagerFull, SortHead } from '@/components/app/data-table';
 import { Field } from '@/components/app/form-field';
 import { Input, NativeSelect } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
 import { PRIORITAS } from '@/domain/letter-in';
 import { useRefValues } from '@/features/reference/api';
 import { Page, PageHeader, Panel } from '@/components/app/page';
@@ -17,7 +18,7 @@ import { Async, Empty } from '@/components/app/states';
 import { Deadline, Stamp, StatusIn } from '@/components/app/status';
 import { useListState, type ListState } from '@/components/app/use-list-state';
 import { useUser } from '@/components/app/user-context';
-import { can } from '@/domain/roles';
+import { can, type PublicUser } from '@/domain/roles';
 import { REF_KATEGORI } from '@/domain/reference';
 import { KlasifikasiField } from '@/features/reference/pickers';
 import { fmtDate } from '@/lib/format';
@@ -26,17 +27,17 @@ import { checkDispose, DisposeFields, emptyDispose } from './dialogs';
 
 type View = 'semua' | 'perlu' | 'proses' | 'terlambat' | 'selesai';
 
-const PROSES = 'MENUNGGU_DISPOSISI,DIDISPOSISIKAN,SEDANG_DIPROSES,MENUNGGU_KONFIRMASI,MENUNGGU_PERSETUJUAN';
+const PROSES = 'MENUNGGU_TINJAUAN,PERLU_REVISI,MENUNGGU_DISPOSISI,DIDISPOSISIKAN,SEDANG_DIPROSES,MENUNGGU_KONFIRMASI,MENUNGGU_PERSETUJUAN';
 
-function paramsFor(view: View, role: string): Record<string, string> {
-  if (view === 'perlu') return role === 'tu' ? { antrian: 'belum_diteruskan' } : { status: 'MENUNGGU_DISPOSISI' };
+function paramsFor(view: View, user: PublicUser): Record<string, string> {
+  if (view === 'perlu') return can.approve(user) ? { status: 'MENUNGGU_DISPOSISI' } : can.manageIn(user) ? { antrian: 'belum_diteruskan' } : can.tinjau(user) ? { antrian: 'tinjau' } : { status: 'MENUNGGU_DISPOSISI' };
   if (view === 'proses') return { status: PROSES };
   if (view === 'terlambat') return { antrian: 'terlambat' };
   if (view === 'selesai') return { status: 'SELESAI,DIARSIPKAN' };
   return {};
 }
 
-const position = (l: LetterInRow) => l.pic || (l.status === 'DITERIMA' ? 'Tata Usaha' : l.status === 'MENUNGGU_DISPOSISI' ? 'Pimpinan' : '-');
+const position = (l: LetterInRow) => l.pic || (['DITERIMA', 'PERLU_REVISI', 'MENUNGGU_DISPOSISI'].includes(l.status) ? 'Tata Usaha' : l.status === 'MENUNGGU_TINJAUAN' ? 'Penaklik' : '-');
 const from = (l: LetterInRow) => [l.asal, l.unit_kerja, l.instansi].filter(Boolean).join(', ');
 
 /** Tabel di layar lebar (pindai banyak surat sekaligus), kartu ringkas di ponsel. */
@@ -91,7 +92,7 @@ function LetterTable({ rows, sel, ls }: { rows: LetterInRow[]; sel: Selection | 
   );
 }
 
-type Bulk = 'teruskan' | 'arsip' | 'disposisi' | null;
+type Bulk = 'teruskan' | 'arsip' | 'disposisi' | 'hapus' | null;
 
 const EMPTY_F = { dari: '', sampai: '', sifat: '', prioritas: '', jenis: '', klasifikasi: '' };
 
@@ -101,10 +102,11 @@ export function LettersInPage() {
   const { view, q, page, size, sort, dir, filters, set } = ls;
   const sifatList = useRefValues('sifat', ['Biasa', 'Segera', 'Penting', 'Rahasia']);
   const jenisList = useRefValues('jenis_surat', REF_KATEGORI.jenis_surat.defaults);
-  const apiParams = { ...paramsFor(view, user.role), q, page, pageSize: size, sort, dir, from: filters.dari, to: filters.sampai, sifat: filters.sifat, prioritas: filters.prioritas, jenis: filters.jenis, klasifikasi: filters.klasifikasi };
+  const apiParams = { ...paramsFor(view, user), q, page, pageSize: size, sort, dir, from: filters.dari, to: filters.sampai, sifat: filters.sifat, prioritas: filters.prioritas, jenis: filters.jenis, klasifikasi: filters.klasifikasi };
   const query = useLettersIn(apiParams);
   const rows = query.data?.items || [];
-  const bulkable = can.manageIn(user) || can.dispose(user);
+  const leader = can.approve(user);
+  const bulkable = can.manageIn(user) || leader;
   const sel = useSelection(rows.map((r) => r.id), `${view}|${q}|${page}|${JSON.stringify(filters)}`);
   const bulk = useBulkAction(KEYS, (id) => rows.find((r) => r.id === id)?.perihal || `Surat ${id}`);
   const [open, setOpen] = useState<Bulk>(null);
@@ -114,7 +116,7 @@ export function LettersInPage() {
   const close = () => { setOpen(null); setErr(''); };
   const options: { value: View; label: string }[] = [
     { value: 'semua', label: 'Semua' },
-    ...(can.manageIn(user) ? [{ value: 'perlu' as View, label: 'Belum diteruskan' }] : can.dispose(user) ? [{ value: 'perlu' as View, label: 'Menunggu disposisi saya' }] : []),
+    ...(can.manageIn(user) ? [{ value: 'perlu' as View, label: 'Perlu diajukan' }] : can.tinjau(user) ? [{ value: 'perlu' as View, label: 'Menunggu tinjauan saya' }] : can.dispose(user) ? [{ value: 'perlu' as View, label: 'Menunggu disposisi' }] : []),
     { value: 'proses', label: 'Dalam proses' },
     { value: 'terlambat', label: 'Terlambat' },
     { value: 'selesai', label: 'Selesai' },
@@ -136,7 +138,7 @@ export function LettersInPage() {
               <Field label="Sampai tanggal">{(p) => <Input {...p} type="date" value={f.sampai} onChange={(e) => setF({ ...f, sampai: e.target.value })} />}</Field>
               <Field label="Sifat">{(p) => <NativeSelect {...p} value={f.sifat} onChange={(e) => setF({ ...f, sifat: e.target.value })}><option value="">Semua sifat</option>{sifatList.map((x) => <option key={x}>{x}</option>)}</NativeSelect>}</Field>
               <Field label="Prioritas">{(p) => <NativeSelect {...p} value={f.prioritas} onChange={(e) => setF({ ...f, prioritas: e.target.value })}><option value="">Semua prioritas</option>{PRIORITAS.map((x) => <option key={x}>{x}</option>)}</NativeSelect>}</Field>
-              <Field label="Jenis surat">{(p) => <NativeSelect {...p} value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })}><option value="">Semua jenis</option>{jenisList.map((x) => <option key={x}>{x}</option>)}</NativeSelect>}</Field>
+              <Field label="Jenis surat">{(p) => <Combobox {...p} value={f.jenis} onChange={(x) => setF({ ...f, jenis: x })} emptyLabel="Semua jenis" placeholder="Semua jenis" options={jenisList.map((x) => ({ value: x }))} searchPlaceholder="Cari jenis surat…" />}</Field>
               <KlasifikasiField value={f.klasifikasi} onChange={(v) => setF({ ...f, klasifikasi: v })} hint="Kosongkan untuk semua klasifikasi." />
             </FilterPanel>
           </div>
@@ -155,16 +157,22 @@ export function LettersInPage() {
       </Panel>
 
       <BulkBar sel={sel}>
-        {can.manageIn(user) && <Button size="sm" onClick={() => setOpen('teruskan')}>Teruskan ke pimpinan</Button>}
-        {can.dispose(user) && <Button size="sm" onClick={() => { setDisp(emptyDispose()); setOpen('disposisi'); }}>Beri disposisi</Button>}
+        {can.manageIn(user) && <Button size="sm" onClick={() => setOpen('teruskan')}>Ajukan untuk ditinjau</Button>}
+        {leader && <Button size="sm" onClick={() => { setDisp(emptyDispose()); setOpen('disposisi'); }}>Beri disposisi</Button>}
         {can.manageIn(user) && <Button size="sm" variant="outline" onClick={() => setOpen('arsip')}>Arsipkan</Button>}
+        {(can.manageIn(user) || can.admin(user)) && <Button size="sm" variant="destructive" onClick={() => setOpen('hapus')}>Hapus</Button>}
       </BulkBar>
       {bulk.dialog}
 
       {open === 'teruskan' && (
-        <ActionDialog open onOpenChange={(o) => !o && close()} title={`Teruskan ${sel.count} surat ke pimpinan?`} confirmLabel="Teruskan" pending={bulk.pending}
-          description="Pimpinan mendapat pemberitahuan untuk memberi disposisi. Surat yang sudah diteruskan dilewati."
-          onConfirm={async () => { if (await bulk.run('/letters-in/bulk/teruskan', {}, 'diteruskan', sel)) close(); }} />
+        <ActionDialog open onOpenChange={(o) => !o && close()} title={`Ajukan ${sel.count} surat untuk ditinjau?`} confirmLabel="Ajukan" pending={bulk.pending}
+          description="Penaklik mendapat pemberitahuan untuk meninjau. Surat yang sudah diajukan dilewati."
+          onConfirm={async () => { if (await bulk.run('/letters-in/bulk/teruskan', {}, 'diajukan', sel)) close(); }} />
+      )}
+      {open === 'hapus' && (
+        <ActionDialog open danger onOpenChange={(o) => !o && close()} title={`Pindahkan ${sel.count} surat ke tempat sampah?`} confirmLabel="Pindahkan ke Tempat Sampah" pending={bulk.pending}
+          description="Surat hilang dari daftar, arsip, dan pencarian, tetapi dapat dipulihkan dari Tempat Sampah. Surat yang sudah diproses hanya dapat dihapus admin."
+          onConfirm={async () => { if (await bulk.run('/letters-in/bulk/hapus', {}, 'dipindahkan', sel)) close(); }} />
       )}
       {open === 'arsip' && (
         <ActionDialog open onOpenChange={(o) => !o && close()} title={`Arsipkan ${sel.count} surat?`} confirmLabel="Arsipkan" pending={bulk.pending}

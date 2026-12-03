@@ -4,15 +4,18 @@ import { executor, transaction, type Db } from './client';
 import { attachmentsRepo, confirmationsRepo, dispositionsRepo, lettersInRepo, tasksRepo } from '../repositories/letters-in';
 import { lettersOutRepo, templatesRepo } from '../repositories/letters-out';
 import { journalRepo } from '../repositories/journal';
-import { sessionsRepo, settingsRepo, unitsRepo, usersRepo } from '../repositories/people';
+import { rolesRepo, sessionsRepo, settingsRepo, unitsRepo, usersRepo } from '../repositories/people';
 import { dispositionQueries, letterOutQueries, lettersInQueries, taskQueries } from '../queries/lists';
 import { insightQueries, reportQueries } from '../queries/insight';
 import { instansiRepo, klasifikasiRepo, refsRepo } from '../repositories/reference';
+import { trashRepo } from '../repositories/trash';
+import { berkasRepo } from '../repositories/berkas';
 
 /** Semua repositori terikat ke satu pelaksana kueri (pool, atau client dalam transaksi). */
 export function createRepos(db: Db): Repos {
   return {
     users: usersRepo(db),
+    roles: rolesRepo(db),
     sessions: sessionsRepo(db),
     units: unitsRepo(db),
     settings: settingsRepo(db),
@@ -27,6 +30,8 @@ export function createRepos(db: Db): Repos {
     refs: refsRepo(db),
     instansi: instansiRepo(db),
     klasifikasi: klasifikasiRepo(db),
+    trash: trashRepo(db),
+    berkas: berkasRepo(db),
     lettersInQueries: lettersInQueries(db),
     dispositionQueries: dispositionQueries(db),
     taskQueries: taskQueries(db),

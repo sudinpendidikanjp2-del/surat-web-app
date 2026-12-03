@@ -1,18 +1,35 @@
 import type { Actor } from './roles';
-import { can, is } from './roles';
+import { can } from './roles';
 import { RICH_MAX, richIsEmpty } from './rich-text';
 
 /**
- * Surat keluar dicatat seperti surat masuk: isi surat dibuat di luar daftar ini (di Word, atau lewat halaman Buat Surat
- * dari template), ditandatangani, lalu dicatat nomor, tujuan, perihal, dan hasil pindainya, kemudian pengirimannya.
- * Tidak ada review atau persetujuan di aplikasi: surat yang dicatat sudah sah karena sudah ditandatangani.
+ * Surat keluar disusun seksi di luar aplikasi, lalu diunggah dan dicatat di arsip surat keluar. Alurnya:
+ * seksi unggah draf -> penaklik periksa (revisi atau setuju) -> pejabat periksa dan paraf surat fisik, unggah pindaian
+ * (revisi atau setuju) -> surat fisik diserahkan ke sekretaris pimpinan untuk ditandatangani kepala instansi ->
+ * pindaian surat bertanda tangan diunggah, status selesai. Pengiriman ke tujuan dicatat setelah itu.
  */
 export const STATUS_OUT = {
-  DICATAT: 'Dicatat, belum dikirim',
+  DICATAT: 'Dicatat, menunggu pemeriksaan penaklik',
+  REVISI_PENAKLIK: 'Perlu revisi (penaklik)',
+  PEMERIKSAAN_PEJABAT: 'Menunggu pemeriksaan dan paraf pejabat',
+  REVISI_PEJABAT: 'Perlu revisi (pejabat)',
+  MENUNGGU_TTD: 'Menunggu tanda tangan kepala instansi',
+  SELESAI: 'Selesai, sudah ditandatangani',
   DIKIRIM: 'Sudah dikirim',
   DIBATALKAN: 'Dibatalkan',
 } as const;
 export type StatusOut = keyof typeof STATUS_OUT;
+/** Surat yang sudah sah (ditandatangani): terlihat oleh pemantau dan dihitung sebagai selesai. */
+export const OUT_DONE: StatusOut[] = ['SELESAI', 'DIKIRIM'];
+export const OUT_REVISI: StatusOut[] = ['REVISI_PENAKLIK', 'REVISI_PEJABAT'];
+/** Langkah alur untuk tampilan: urutan, label, dan status yang berarti langkah itu sedang menunggu. */
+export const OUT_STEPS = [
+  { key: 'seksi', label: 'Draf dari seksi', status: ['REVISI_PENAKLIK', 'REVISI_PEJABAT'] as StatusOut[] },
+  { key: 'penaklik', label: 'Diperiksa penaklik', status: ['DICATAT'] as StatusOut[] },
+  { key: 'pejabat', label: 'Diperiksa dan diparaf pejabat', status: ['PEMERIKSAAN_PEJABAT'] as StatusOut[] },
+  { key: 'ttd', label: 'Ditandatangani kepala instansi', status: ['MENUNGGU_TTD'] as StatusOut[] },
+  { key: 'selesai', label: 'Selesai', status: ['SELESAI', 'DIKIRIM'] as StatusOut[] },
+];
 
 export const METODE_KIRIM = ['Surat resmi', 'Email', 'WhatsApp', 'Tatap muka', 'Sistem/aplikasi', 'Lainnya'] as const;
 /** Tanda tempat nomor pada surat yang dibuat dari template sebelum nomornya diketahui. */
@@ -43,6 +60,22 @@ export const SISTEM_FIELDS = new Set([
   'penandatangan', 'penandatangan_nama', 'penandatangan_jabatan', 'penandatangan_nip', 'penandatangan_pangkat',
   'nama_penandatangan', 'jabatan_penandatangan', 'nip_penandatangan', 'pangkat_penandatangan',
 ]);
+/**
+ * Isian template yang memuat data pejabat penanda tangan, mis. "Nama Kepala Sudin" atau "NIP Kepala Sudin". Dikenali dari nama atau
+ * labelnya (ada kata kepala, pimpinan, pejabat, atau penanda tangan, dan kata nama, NIP, jabatan, atau pangkat). Isiannya diambil
+ * dari akun penanda tangan yang dipilih; bila data akunnya kosong, pengguna mengisinya sendiri.
+ */
+export type SignerFieldKind = 'nama' | 'nip' | 'jabatan' | 'pangkat';
+export function signerFieldKind(f: Pick<TemplateField, 'name' | 'label'>): SignerFieldKind | null {
+  const t = `${f.name} ${f.label}`.toLowerCase().replace(/[_-]+/g, ' ');
+  if (!/\b(kepala|pimpinan|pejabat|penandatangan|penanda tangan)\b/.test(t)) return null;
+  if (/\bnip\b/.test(t)) return 'nip';
+  if (/\b(pangkat|golongan)\b/.test(t)) return 'pangkat';
+  if (/\bjabatan\b/.test(t)) return 'jabatan';
+  if (/\bnama\b/.test(t)) return 'nama';
+  return null;
+}
+
 /** Kolom tabel berulang (mis. daftar siswa): `auto` untuk kolom nomor urut yang diisi otomatis. */
 export interface TableColumn { name: string; label: string; auto?: boolean }
 export interface TemplateField {
@@ -92,18 +125,34 @@ export interface LetterOut {
   batal_alasan: string | null;
 }
 
-const owner = (user: Actor, lo: Pick<LetterOut, 'created_by'>) => lo.created_by === user.id || is(user, 'superadmin', 'tu');
+const owner = (user: Actor, lo: Pick<LetterOut, 'created_by'>) => lo.created_by === user.id || can.manageOut(user);
 
-export const canEditOut = (user: Actor, lo: Pick<LetterOut, 'status' | 'created_by'>) => lo.status === 'DICATAT' && owner(user, lo);
+/** Data surat dapat diubah saat revisi (oleh pembuat), dan saat menunggu tanda tangan (nomor dan tanggal, oleh sekretaris atau TU). */
+export const canEditOut = (user: Actor, lo: Pick<LetterOut, 'status' | 'created_by'>) =>
+  (OUT_REVISI.includes(lo.status) && owner(user, lo)) || (lo.status === 'MENUNGGU_TTD' && can.ttd(user));
 
 export function letterOutAbilities(user: Actor, lo: Pick<LetterOut, 'status' | 'created_by'>) {
   const mine = owner(user, lo);
+  const live = !['DIBATALKAN'].includes(lo.status);
+  const final = OUT_DONE.includes(lo.status);
   return {
     edit: canEditOut(user, lo),
-    kirim: lo.status === 'DICATAT' && mine,
-    batal: lo.status === 'DICATAT' && mine,
-    komentar: !is(user, 'viewer'),
-    unggah: !is(user, 'viewer') && lo.status !== 'DIBATALKAN' && (mine || can.writeOut(user)),
+    /** Pembuat mengajukan ulang setelah merevisi. */
+    ajukan: OUT_REVISI.includes(lo.status) && mine,
+    periksa: lo.status === 'DICATAT' && can.tinjau(user),
+    paraf: lo.status === 'PEMERIKSAAN_PEJABAT' && can.paraf(user),
+    ttd: lo.status === 'MENUNGGU_TTD' && can.ttd(user),
+    kirim: lo.status === 'SELESAI' && mine,
+    batal: live && !final && mine,
+    hapus: can.admin(user) || (mine && ['DICATAT', 'DIBATALKAN'].includes(lo.status)),
+    komentar: can.work(user),
+    unggah: can.work(user) && live && (mine || can.writeOut(user) || can.paraf(user) || can.ttd(user)),
+    /** Jenis dokumen yang boleh diunggah pengguna ini pada status ini. */
+    kategori: [
+      ...((!final && (mine || can.writeOut(user))) ? ['DRAF', 'PENDUKUNG'] : []),
+      ...(lo.status === 'PEMERIKSAAN_PEJABAT' && can.paraf(user) ? ['PARAF'] : []),
+      ...(lo.status === 'MENUNGGU_TTD' && can.ttd(user) ? ['TTD'] : []),
+    ] as ('DRAF' | 'PARAF' | 'TTD' | 'PENDUKUNG')[],
   };
 }
 export type LetterOutAbilities = ReturnType<typeof letterOutAbilities>;
@@ -135,14 +184,37 @@ export const missingRequired = (fields: TemplateField[], values: Record<string, 
 export const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 
 export interface NumberingConfig { format: string; kode_default: string; digits: number }
-export const DEFAULT_NUMBERING: NumberingConfig = { format: '{kode}/{urut}/{unit}/{bulan_romawi}/{tahun}', kode_default: '000', digits: 3 };
+export const DEFAULT_NUMBERING: NumberingConfig = { format: '{klasifikasi}/{urut}/{unit}/{bulan_romawi}/{tahun}', kode_default: '000', digits: 3 };
+
+/** Bagian yang dapat dipakai dalam pola nomor surat. `{kode}` adalah nama lama {klasifikasi} dan tetap dikenali. */
+export const NOMOR_TOKENS = [
+  { token: '{urut}', desc: 'Nomor urut surat keluar per tahun (wajib)', contoh: '007' },
+  { token: '{klasifikasi}', desc: 'Kode klasifikasi arsip surat, mis. PK.00.00', contoh: 'PK.00.00' },
+  { token: '{unit}', desc: 'Kode kantor dari Identitas kantor', contoh: 'Sudin-JP2' },
+  { token: '{bulan_romawi}', desc: 'Bulan tanggal surat dalam angka Romawi', contoh: 'X' },
+  { token: '{bulan}', desc: 'Bulan tanggal surat, dua angka', contoh: '10' },
+  { token: '{tahun}', desc: 'Tahun tanggal surat', contoh: '2026' },
+] as const;
+const TOKEN_NAMES = new Set<string>([...NOMOR_TOKENS.map((t) => t.token), '{kode}']);
+
+/** Periksa pola nomor: bagian tak dikenal dan {urut} yang hilang adalah galat; tanpa klasifikasi hanya peringatan. */
+export function checkPolaNomor(format: string): { error: string | null; warning: string | null; format: string } {
+  const normalized = format.replaceAll('{kode}', '{klasifikasi}');
+  const unknown = [...new Set((normalized.match(/\{[^{}]*\}/g) || []).filter((t) => !TOKEN_NAMES.has(t)))];
+  const error = unknown.length ? `Bagian ${unknown.join(', ')} tidak dikenal. Pakai: ${NOMOR_TOKENS.map((t) => t.token).join(', ')}`
+    : !normalized.includes('{urut}') ? 'Pola nomor harus memuat {urut}' : null;
+  const warning = error || normalized.includes('{klasifikasi}') ? null : 'Pola belum memuat {klasifikasi}, sehingga nomor surat tidak menyertakan kode klasifikasi arsip.';
+  return { error, warning, format: normalized };
+}
 
 /** Susun nomor surat dari pola. Urutan (urut) diberikan oleh penyedia urutan atomik. */
 export function formatNomor(cfg: NumberingConfig, p: { kode: string | null; urut: number; unit: string; tglSurat: string; urutText?: string }) {
   const year = p.tglSurat.slice(0, 4);
   const month = Number(p.tglSurat.slice(5, 7));
+  const klasifikasi = p.kode || cfg.kode_default;
   return cfg.format
-    .replaceAll('{kode}', p.kode || cfg.kode_default)
+    .replaceAll('{klasifikasi}', klasifikasi)
+    .replaceAll('{kode}', klasifikasi)
     .replaceAll('{urut}', p.urutText ?? String(p.urut).padStart(cfg.digits, '0'))
     .replaceAll('{unit}', p.unit || '')
     .replaceAll('{bulan_romawi}', ROMAWI[month - 1])

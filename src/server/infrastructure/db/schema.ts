@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { DEFAULT_ROLES } from '@/domain/permissions';
 import { newTrackCode } from '@/domain/tracking';
 
 /** Skema database. Idempoten: aman dijalankan setiap kali aplikasi menyala. */
@@ -294,11 +295,19 @@ ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS sifat TEXT NOT NULL DEFAULT 'Bi
 ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS lampiran TEXT;
 ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS catatan TEXT;
 ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS batal_alasan TEXT;
-ALTER TABLE letters_out DROP CONSTRAINT IF EXISTS letters_out_status_check;
-UPDATE letters_out SET status = CASE WHEN status IN ('DIKIRIM','SELESAI') THEN 'DIKIRIM' WHEN status = 'DITOLAK' THEN 'DIBATALKAN' ELSE 'DICATAT' END
- WHERE status NOT IN ('DICATAT','DIKIRIM','DIBATALKAN');
+-- Alur surat keluar: DICATAT (diunggah seksi, menunggu penaklik) -> REVISI_PENAKLIK -> PEMERIKSAAN_PEJABAT (paraf) ->
+-- REVISI_PEJABAT -> MENUNGGU_TTD (di sekretaris pimpinan) -> SELESAI (bertanda tangan) -> DIKIRIM (opsional).
+-- Pemetaan status lama dijalankan sekali, saat batasan status belum berisi MENUNGGU_TTD.
+DO $m$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'letters_out_status_check' AND pg_get_constraintdef(oid) LIKE '%MENUNGGU_TTD%') THEN
+    ALTER TABLE letters_out DROP CONSTRAINT IF EXISTS letters_out_status_check;
+    UPDATE letters_out SET status = CASE WHEN status IN ('DIKIRIM','SELESAI') THEN 'DIKIRIM' WHEN status = 'DITOLAK' THEN 'DIBATALKAN' WHEN status = 'DIBATALKAN' THEN 'DIBATALKAN' ELSE 'DICATAT' END;
+    -- Surat yang sudah dipindai bertanda tangan tetapi belum dikirim dianggap selesai.
+    UPDATE letters_out lo SET status = 'SELESAI' WHERE lo.status = 'DICATAT' AND EXISTS (SELECT 1 FROM attachments a WHERE a.letter_out_id = lo.id AND a.kategori = 'TTD');
+    ALTER TABLE letters_out ADD CONSTRAINT letters_out_status_check CHECK (status IN ('DICATAT','REVISI_PENAKLIK','PEMERIKSAAN_PEJABAT','REVISI_PEJABAT','MENUNGGU_TTD','SELESAI','DIKIRIM','DIBATALKAN'));
+  END IF;
+END $m$;
 ALTER TABLE letters_out ALTER COLUMN status SET DEFAULT 'DICATAT';
-ALTER TABLE letters_out ADD CONSTRAINT letters_out_status_check CHECK (status IN ('DICATAT','DIKIRIM','DIBATALKAN'));
 -- Surat masuk yang dulu menunggu persetujuan surat balasannya kembali ke tahap dikerjakan.
 UPDATE letters_in SET status='SEDANG_DIPROSES' WHERE status='MENUNGGU_PERSETUJUAN';
 
@@ -328,12 +337,90 @@ ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS kode_klasifikasi TEXT;
 ALTER TABLE attachments ADD COLUMN IF NOT EXISTS drive_file_id TEXT;
 CREATE INDEX IF NOT EXISTS attachments_drive_pending_idx ON attachments(id) WHERE drive_file_id IS NULL;
 
+-- Peran Penaklik dan Sekretaris Pimpinan.
+-- Peran kini kumpulan izin yang dapat diubah, dan satu pengguna boleh memegang beberapa peran.
+-- Kolom users.role tinggal catatan lama (dipakai sekali untuk memindahkan data ke user_roles).
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ALTER COLUMN role DROP NOT NULL;
+CREATE TABLE IF NOT EXISTS roles (
+  id SERIAL PRIMARY KEY,
+  kode TEXT NOT NULL UNIQUE,
+  nama TEXT NOT NULL,
+  ringkas TEXT NOT NULL DEFAULT '',
+  izin TEXT[] NOT NULL DEFAULT '{}',
+  terkunci BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS roles_nama_uq ON roles (lower(nama));
+CREATE TABLE IF NOT EXISTS user_roles (
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role_id INT NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
+  PRIMARY KEY (user_id, role_id)
+);
+CREATE INDEX IF NOT EXISTS user_roles_role_idx ON user_roles(role_id);
+
+-- Soft delete: surat yang dihapus pindah ke tempat sampah (dapat dipulihkan), baru hilang saat dihapus permanen.
+ALTER TABLE letters_in ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE letters_in ADD COLUMN IF NOT EXISTS deleted_by INT REFERENCES users(id);
+ALTER TABLE letters_in ADD COLUMN IF NOT EXISTS delete_reason TEXT;
+ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS deleted_by INT REFERENCES users(id);
+ALTER TABLE letters_out ADD COLUMN IF NOT EXISTS delete_reason TEXT;
+CREATE INDEX IF NOT EXISTS letters_in_deleted_idx ON letters_in(deleted_at) WHERE deleted_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS letters_out_deleted_idx ON letters_out(deleted_at) WHERE deleted_at IS NOT NULL;
+
+-- Berkas arsip: map/folder fisik beserta isinya (surat masuk dan keluar).
+CREATE TABLE IF NOT EXISTS berkas (
+  id SERIAL PRIMARY KEY,
+  nomor TEXT NOT NULL,
+  judul TEXT NOT NULL,
+  kode_klasifikasi TEXT,
+  tahun INT NOT NULL,
+  lokasi TEXT,
+  keterangan TEXT,
+  aktif BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by INT REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS berkas_nomor_uq ON berkas (tahun, lower(nomor));
+CREATE TABLE IF NOT EXISTS berkas_isi (
+  id SERIAL PRIMARY KEY,
+  berkas_id INT NOT NULL REFERENCES berkas(id) ON DELETE CASCADE,
+  letter_in_id INT REFERENCES letters_in(id) ON DELETE CASCADE,
+  letter_out_id INT REFERENCES letters_out(id) ON DELETE CASCADE,
+  urutan INT NOT NULL DEFAULT 0,
+  keterangan TEXT,
+  created_by INT REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK ((letter_in_id IS NOT NULL) <> (letter_out_id IS NOT NULL)),
+  UNIQUE (berkas_id, letter_in_id),
+  UNIQUE (berkas_id, letter_out_id)
+);
+CREATE INDEX IF NOT EXISTS berkas_isi_in_idx ON berkas_isi(letter_in_id);
+CREATE INDEX IF NOT EXISTS berkas_isi_out_idx ON berkas_isi(letter_out_id);
+
 -- Isi utama template bawaan memakai editor kaya (tabel, daftar). Template unggahan admin tidak diubah.
 UPDATE template_versions SET fields = (
   SELECT jsonb_agg(CASE WHEN f->>'name' ~ '^(isi|uraian)' AND f->>'type' = 'textarea' THEN jsonb_set(f, '{type}', '"rich"') ELSE f END ORDER BY ord)
   FROM jsonb_array_elements(fields) WITH ORDINALITY AS e(f, ord)
 ) WHERE catatan = 'Template bawaan' AND fields @? '$[*] ? (@.type == "textarea" && @.name like_regex "^(isi|uraian)")';
 `;
+
+/**
+ * Peran bawaan (hanya yang belum ada, jadi perubahan admin tidak ditimpa) dan pemindahan users.role lama ke user_roles
+ * untuk pengguna yang belum punya peran. Aman dijalankan berulang, juga sesudah memulihkan cadangan lama.
+ */
+export async function seedRoles(db: { query: Pool['query'] }) {
+  for (const r of DEFAULT_ROLES) {
+    await db.query('INSERT INTO roles(kode,nama,ringkas,izin,terkunci) VALUES($1,$2,$3,$4,$5) ON CONFLICT (kode) DO NOTHING', [r.kode, r.nama, r.ringkas, r.izin, Boolean(r.terkunci)]);
+  }
+  await db.query(`INSERT INTO user_roles(user_id, role_id)
+                  SELECT u.id, r.id FROM users u JOIN roles r ON r.kode = u.role
+                   WHERE u.role IS NOT NULL AND NOT EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id)
+                  ON CONFLICT DO NOTHING`);
+  // Sudah dipindahkan: kolom lama dikosongkan agar peran yang kelak dicabut admin tidak dikembalikan saat menyala ulang.
+  await db.query('UPDATE users SET role = NULL WHERE role IS NOT NULL');
+}
 
 /** Buat tabel, terapkan migrasi kecil, dan beri kode pelacakan untuk surat lama yang belum punya. */
 export async function migrate(pool: Pool) {
@@ -343,6 +430,7 @@ export async function migrate(pool: Pool) {
     await client.query('SELECT pg_advisory_lock(727001)');
     await client.query(SCHEMA);
     await client.query(MIGRATIONS);
+    await seedRoles(client);
     const rows = (await client.query<{ id: number; sifat: string }>('SELECT id, sifat FROM letters_in WHERE track_code IS NULL')).rows;
     for (const r of rows) await client.query('UPDATE letters_in SET track_code=$1, track_enabled=$2 WHERE id=$3', [newTrackCode(), r.sifat !== 'Rahasia', r.id]);
   } finally {

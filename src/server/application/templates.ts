@@ -1,4 +1,4 @@
-import { forbidden, invalid, notFound } from '@/domain/errors';
+import { conflict, forbidden, invalid, notFound } from '@/domain/errors';
 import { withBawaan, type TemplateField } from '@/domain/letter-out';
 import { can } from '@/domain/roles';
 import { int, oneOf, str } from '@/domain/validation';
@@ -123,7 +123,24 @@ export async function previewVersion(d: Deps, _ctx: Ctx, id: number, vid: number
   const values = Object.fromEntries(v.fields.map((f) => [f.name, f.type === 'table'
     ? [Object.fromEntries((f.columns || []).map((c) => [c.name, `[${c.name}]`]))]
     : `[${f.name}]`]));
-  return { html: await d.documents.toHtml(d.documents.render(await d.files.read(v.file_path), values)) };
+  const docx = d.documents.render(await d.files.read(v.file_path), values);
+  const [html, halaman] = await Promise.all([d.documents.toHtml(docx), d.documents.toPages(docx)]);
+  return { html, halaman: halaman ?? undefined };
 }
 
 export const parseIds = (id: string, vid?: string) => ({ id: int(id, 'ID'), vid: vid ? int(vid, 'Versi') : 0 });
+
+/** Hapus template beserta semua versinya, bila belum ada surat yang dibuat darinya. Yang sudah dipakai cukup dinonaktifkan. */
+export async function remove(d: Deps, ctx: Ctx, id: number) {
+  requireAdmin(ctx);
+  const paths = await d.uow.run(async (r) => {
+    const t = await r.templates.find(id);
+    if (!t) throw notFound('Template tidak ditemukan');
+    const out = await r.templates.remove(id);
+    if (out.hasil === 'dipakai') throw conflict('Sudah ada surat yang dibuat dari template ini. Nonaktifkan saja agar surat lama tetap utuh');
+    if (out.hasil === 'tidak_ada') throw notFound('Template tidak ditemukan');
+    await auditFor(r, ctx, 'TEMPLATE_DIHAPUS', 'template', id, { nama: t.nama });
+    return out.paths;
+  });
+  for (const p of paths) await d.files.remove(p).catch(() => {});
+}

@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, NativeSelect } from '@/components/ui/input';
+import { DeleteDialog } from '@/components/app/delete-dialog';
 import { ActionDialog } from '@/components/app/action-dialog';
 import { Field } from '@/components/app/form-field';
 import { Page, PageHeader, Section } from '@/components/app/page';
@@ -13,9 +14,11 @@ import { ExportMenu, ImportButton } from '@/components/app/data-table';
 import { Async, Empty } from '@/components/app/states';
 import { Stamp } from '@/components/app/status';
 import { useAction } from '@/components/app/use-action';
+import { useUser } from '@/components/app/user-context';
 import { useUnits, type UnitOption } from '@/features/letters-in/api';
 import { useInstansiOptions } from '@/features/reference/api';
 import { api } from '@/lib/api-client';
+import { can } from '@/domain/roles';
 
 const KEYS = ['units', 'user-options', 'instansi', 'instansi-options'];
 
@@ -24,8 +27,10 @@ const KEYS = ['units', 'user-options', 'instansi', 'instansi-options'];
  * menjadi pilihan alamat pengirim dan tujuan surat.
  */
 export function UnitsPage() {
+  const user = useUser();
   const units = useUnits();
   const [edit, setEdit] = useState<UnitOption | 'baru' | null>(null);
+  const [del, setDel] = useState<UnitOption | null>(null);
   const groups = useMemo(() => {
     const m = new Map<string, { nama: string; internal: boolean; items: UnitOption[] }>();
     for (const u of units.data || []) {
@@ -50,15 +55,20 @@ export function UnitsPage() {
                 <li key={u.id}><Card><CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 flex-col gap-1">
                     <p className="flex flex-wrap items-center gap-2 text-base font-bold">{u.nama}{!u.aktif && <Badge tone="late">Tidak dipakai</Badge>}</p>
-                    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Stamp>{u.kode}</Stamp>{u.internal ? `${u.jumlah_pengguna} pengguna aktif` : 'Untuk alamat surat'}</p>
+                    <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Stamp>{u.kode}</Stamp>{u.internal ? `${u.jumlah_pengguna} pengguna aktif${u.jumlah_nonaktif ? `, ${u.jumlah_nonaktif} nonaktif` : ''}` : 'Untuk alamat surat'}</p>
                   </div>
-                  <Button variant="outline" onClick={() => setEdit(u)}>Ubah</Button>
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={() => setEdit(u)}>Ubah</Button>
+                    {can.admin(user) && <Button variant="destructive" onClick={() => setDel(u)} aria-label={`Hapus ${u.nama}`}>Hapus</Button>}
+                  </div>
                 </CardContent></Card></li>
               ))}
             </ul>
           </Section>
         ))}
       </Async>
+      {del && <DeleteDialog open onOpenChange={(o) => !o && setDel(null)} title={`Hapus unit ${del.nama}?`} path={`/units/${del.id}`} keys={KEYS} success="Unit kerja sudah dihapus."
+        description="Hanya dapat dihapus bila tidak punya pengguna aktif dan belum dipakai surat atau disposisi. Pengguna yang sudah dinonaktifkan dilepas dari unit ini. Selain itu cukup ditandai tidak dipakai." />}
       {edit && <UnitDialog unit={edit === 'baru' ? null : edit} onClose={() => setEdit(null)} />}
     </Page>
   );

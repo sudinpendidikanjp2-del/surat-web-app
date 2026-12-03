@@ -11,6 +11,7 @@ import { FilterButtons, SearchForm } from '@/components/app/list-controls';
 import { ExportMenu, FilterPanel, PagerFull, SortHead } from '@/components/app/data-table';
 import { KlasifikasiField } from '@/features/reference/pickers';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
 import { REF_KATEGORI } from '@/domain/reference';
 import { useRefValues } from '@/features/reference/api';
 import { Page, PageHeader, Panel } from '@/components/app/page';
@@ -23,11 +24,11 @@ import { fmtDate, todayIso } from '@/lib/format';
 import { METODE_KIRIM } from '@/domain/letter-out';
 import { KEYS, useLettersOut, type LetterOutRow } from './api';
 
-type View = 'semua' | 'saya' | 'belum' | 'lengkapi' | 'terkirim' | 'batal';
+type View = 'semua' | 'saya' | 'proses' | 'revisi' | 'ttd' | 'selesai' | 'terkirim' | 'batal';
 
 const PARAMS: Record<View, Record<string, string>> = {
-  semua: {}, saya: { mine: '1' }, belum: { status: 'DICATAT' }, lengkapi: { status: 'DICATAT', antrian: 'belum_lengkap' },
-  terkirim: { status: 'DIKIRIM' }, batal: { status: 'DIBATALKAN' },
+  semua: {}, saya: { mine: '1' }, proses: { antrian: 'proses' }, revisi: { antrian: 'revisi' }, ttd: { status: 'MENUNGGU_TTD' },
+  selesai: { status: 'SELESAI' }, terkirim: { status: 'DIKIRIM' }, batal: { status: 'DIBATALKAN' },
 };
 
 function OutTable({ rows, sel, ls }: { rows: LetterOutRow[]; sel: Selection | null; ls: ListState }) {
@@ -81,7 +82,7 @@ function OutTable({ rows, sel, ls }: { rows: LetterOutRow[]; sel: Selection | nu
   );
 }
 
-type Bulk = 'kirim' | null;
+type Bulk = 'kirim' | 'hapus' | null;
 
 export function LettersOutPage() {
   const user = useUser();
@@ -104,14 +105,16 @@ export function LettersOutPage() {
   const options: { value: View; label: string }[] = [
     { value: 'semua', label: 'Semua' },
     ...(can.writeOut(user) ? [{ value: 'saya' as View, label: 'Catatan saya' }] : []),
-    { value: 'belum', label: 'Belum dikirim' },
-    { value: 'lengkapi', label: 'Perlu dilengkapi' },
+    { value: 'proses', label: 'Dalam proses' },
+    { value: 'revisi', label: 'Perlu revisi' },
+    { value: 'ttd', label: 'Menunggu tanda tangan' },
+    { value: 'selesai', label: 'Selesai, belum dikirim' },
     { value: 'terkirim', label: 'Terkirim' },
     { value: 'batal', label: 'Dibatalkan' },
   ];
   return (
     <Page wide>
-      <PageHeader title="Surat Keluar" intro="Catatan surat yang sudah ditandatangani: nomor, tujuan, pindaian, dan pengirimannya. Untuk menyusun surat dari template, pakai Buat Surat.">
+      <PageHeader title="Surat Keluar" intro="Arsip surat keluar beserta tahapnya: diunggah seksi, diperiksa penaklik, diparaf pejabat, ditandatangani kepala instansi, lalu selesai. Untuk menyusun surat dari template, pakai Buat Surat.">
         <ExportMenu path="/letters-out" params={apiParams} />
         {can.writeOut(user) && <Button asChild variant="outline"><Link href="/buat-surat"><FilePenLineIcon aria-hidden /> Buat Surat</Link></Button>}
         {can.writeOut(user) && <Button asChild><Link href="/surat-keluar/baru"><PlusIcon aria-hidden /> Catat Surat Keluar</Link></Button>}
@@ -124,13 +127,13 @@ export function LettersOutPage() {
             <FilterPanel count={ls.filterCount} onReset={() => { setF({ dari: '', sampai: '', jenis: '', klasifikasi: '' }); set({ dari: '', sampai: '', jenis: '', klasifikasi: '' }); }} onApply={() => set({ ...f })}>
               <Field label="Tanggal surat dari">{(p) => <Input {...p} type="date" value={f.dari} onChange={(e) => setF({ ...f, dari: e.target.value })} />}</Field>
               <Field label="Sampai tanggal">{(p) => <Input {...p} type="date" value={f.sampai} onChange={(e) => setF({ ...f, sampai: e.target.value })} />}</Field>
-              <Field className="sm:col-span-2" label="Jenis surat">{(p) => <NativeSelect {...p} value={f.jenis} onChange={(e) => setF({ ...f, jenis: e.target.value })}><option value="">Semua jenis</option>{jenisList.map((x) => <option key={x}>{x}</option>)}</NativeSelect>}</Field>
+              <Field className="sm:col-span-2" label="Jenis surat">{(p) => <Combobox {...p} value={f.jenis} onChange={(x) => setF({ ...f, jenis: x })} emptyLabel="Semua jenis" placeholder="Semua jenis" options={jenisList.map((x) => ({ value: x }))} searchPlaceholder="Cari jenis surat…" />}</Field>
               <KlasifikasiField className="sm:col-span-2" value={f.klasifikasi} onChange={(v) => setF({ ...f, klasifikasi: v })} hint="Kosongkan untuk semua klasifikasi." />
             </FilterPanel>
           </div>
         </div>
         <Async q={query} isEmpty={(d) => d.items.length === 0}
-          empty={<div className="p-4"><Empty title={q || view !== 'semua' || ls.filterCount ? 'Tidak ada surat yang cocok' : 'Belum ada surat keluar'} text={can.writeOut(user) ? 'Catat surat yang sudah ditandatangani dengan tombol Catat Surat Keluar.' : undefined} /></div>}>
+          empty={<div className="p-4"><Empty title={q || view !== 'semua' || ls.filterCount ? 'Tidak ada surat yang cocok' : 'Belum ada surat keluar'} text={can.writeOut(user) ? 'Unggah dan catat surat dengan tombol Catat Surat Keluar.' : undefined} /></div>}>
           {(d) => (
             <div className="flex flex-col">
               <OutTable rows={d.items} sel={bulkable ? sel : null} ls={ls} />
@@ -142,12 +145,18 @@ export function LettersOutPage() {
 
       <BulkBar sel={sel}>
         {can.writeOut(user) && <Button size="sm" onClick={() => setOpen('kirim')}>Catat pengiriman</Button>}
+        <Button size="sm" variant="destructive" onClick={() => setOpen('hapus')}>Hapus</Button>
       </BulkBar>
       {bulk.dialog}
 
+      {open === 'hapus' && (
+        <ActionDialog open danger onOpenChange={(o) => !o && close()} title={`Pindahkan ${sel.count} surat ke tempat sampah?`} confirmLabel="Pindahkan ke Tempat Sampah" pending={bulk.pending}
+          description="Surat hilang dari daftar, arsip, dan pencarian, tetapi dapat dipulihkan dari Tempat Sampah. Surat yang sudah diproses hanya dapat dihapus admin."
+          onConfirm={async () => { if (await bulk.run('/letters-out/bulk/hapus', {}, 'dipindahkan', sel)) close(); }} />
+      )}
       {open === 'kirim' && (
         <ActionDialog open onOpenChange={(o) => !o && close()} title={`Catat pengiriman ${sel.count} surat?`} confirmLabel="Simpan Catatan Pengiriman" pending={bulk.pending}
-          description="Hanya surat yang bernomor, sudah ada pindaian bertanda tangannya, dan belum dikirim yang dicatat. Yang lain dilewati dengan alasannya."
+          description="Hanya surat yang sudah selesai ditandatangani dan belum dikirim yang dicatat. Yang lain dilewati dengan alasannya."
           onConfirm={async () => { if (await bulk.run('/letters-out/bulk/kirim', { metode, tanggal, catatan }, 'dicatat terkirim', sel)) close(); }}>
           <Field label="Dikirim lewat" required>{(p) => <NativeSelect {...p} value={metode} onChange={(e) => setMetode(e.target.value)}>{metodeKirim.map((m) => <option key={m}>{m}</option>)}</NativeSelect>}</Field>
           <Field label="Tanggal dikirim" required>{(p) => <Input {...p} type="date" value={tanggal} onChange={(e) => setTanggal(e.target.value)} />}</Field>
