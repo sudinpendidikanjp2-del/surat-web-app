@@ -124,8 +124,10 @@ async function render(d: Deps, ctx: Ctx, b: Body) {
 
 export async function preview(d: Deps, ctx: Ctx, b: Body) {
   const { docx, nomor, penandatangan } = await render(d, ctx, b);
-  // penandatangan: jumlah orang yang dapat dicetak template ini (0: tidak ada tempat tanda tangan).
-  return { html: await d.documents.toHtml(docx), nomor, penandatangan };
+  // `halaman`: gambar hasil render (setia pada Word dan PDF), bila tersedia. `html`: pratinjau sederhana, juga cadangan bila halaman tidak ada.
+  // `penandatangan`: jumlah orang yang dapat dicetak template ini (0: tidak ada tempat tanda tangan).
+  const [html, halaman] = await Promise.all([d.documents.toHtml(docx), d.documents.toPages(docx)]);
+  return { html, halaman: halaman ?? undefined, nomor, penandatangan };
 }
 
 export async function download(d: Deps, ctx: Ctx, b: Body, format: unknown) {

@@ -10,6 +10,7 @@ import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { Field } from '@/components/app/form-field';
 import { ErrorState, Loading } from '@/components/app/states';
 import { RichEditor } from '@/components/app/rich-editor';
+import { DocPreview } from '@/components/app/doc-preview';
 import { SIFAT } from '@/domain/letter-in';
 import { formUses, isAutoField, signerField, tableRows, type TemplateField } from '@/domain/letter-out';
 import { richIsEmpty } from '@/domain/rich-text';
@@ -82,10 +83,10 @@ export function LetterForm({ fields, versionId, templateKode, jenis, initial, us
   const debounced = useDebounced(JSON.stringify(body), 700);
   const preview = useQuery({
     queryKey: ['draft-preview', debounced],
-    queryFn: () => api.post<{ html: string; nomor: string; penandatangan: number }>('/buat-surat/pratinjau', JSON.parse(debounced)),
+    queryFn: () => api.post<{ html?: string; halaman?: string[]; nomor: string; penandatangan: number }>('/buat-surat/pratinjau', JSON.parse(debounced)),
     placeholderData: (p) => p,
   });
-  const html = useDeferredValue(preview.data?.html);
+  const doc = useDeferredValue(preview.data);
   const put = (patch: Partial<LetterValues>) => setF((cur) => ({ ...cur, ...patch }));
   const setField = (name: string, v: string) => setF((cur) => ({ ...cur, fields: { ...cur.fields, [name]: v } }));
   const ai = { jenis, perihal: f.perihal, tujuan: f.tujuan, instansi: f.instansi };
@@ -231,8 +232,8 @@ export function LetterForm({ fields, versionId, templateKode, jenis, initial, us
           </div>
         </div>
         <div className="max-h-[calc(100dvh-10rem)] overflow-auto rounded-2xl border border-border bg-muted p-2 sm:p-5">
-          {preview.isError && !html ? <ErrorState error={preview.error} retry={() => preview.refetch()} /> : !html ? <div className="rounded-xl bg-card p-6"><Loading label="Menyusun pratinjau…" rows={6} /></div> : (
-            <div className="preview-doc mx-auto max-w-[210mm] overflow-x-auto rounded-lg p-4 shadow-sm sm:p-10" dangerouslySetInnerHTML={{ __html: html }} />
+          {preview.isError && !doc ? <ErrorState error={preview.error} retry={() => preview.refetch()} /> : !doc ? <div className="rounded-xl bg-card p-6"><Loading label="Menyusun pratinjau…" rows={6} /></div> : (
+            <DocPreview halaman={doc.halaman} html={doc.html} />
           )}
         </div>
       </section>

@@ -2,15 +2,16 @@
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Input, NativeSelect } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
 import { MAX_SIGNERS, type SignerInput } from '@/domain/letter-out';
+import { can } from '@/domain/roles';
 import type { UserOption } from '@/features/letters-in/api';
 
 /** Satu penanda tangan: salah satu pengguna (id) atau data tambahan yang diisi sendiri (manual). */
 export interface SignerEntry extends SignerInput { manual?: boolean }
 
 const MANUAL = 'manual';
-const label = (u: UserOption) => `${u.nama}${u.jabatan ? `, ${u.jabatan}` : ''}`;
 
 /**
  * Penanda tangan satu orang atau lebih. Pilih dari pengguna (pejabat penanda tangan lebih dahulu, lalu pengguna lain),
@@ -20,7 +21,7 @@ const label = (u: UserOption) => `${u.nama}${u.jabatan ? `, ${u.jabatan}` : ''}`
 export function SignersField({ value, onChange, users, capacity, invalid, id }: {
   value: SignerEntry[]; onChange: (v: SignerEntry[]) => void; users: UserOption[]; capacity: number | null; invalid?: boolean; id: string;
 }) {
-  const pejabat = users.filter((u) => ['pimpinan', 'pejabat', 'superadmin'].includes(u.role));
+  const pejabat = users.filter((u) => can.signer(u));
   const lain = users.filter((u) => !pejabat.includes(u));
   const list = value.length ? value : [{}];
   const set = (i: number, patch: Partial<SignerEntry>) => onChange(list.map((s, j) => (j === i ? { ...s, ...patch } : s)));
@@ -41,12 +42,12 @@ export function SignersField({ value, onChange, users, capacity, invalid, id }: 
             </div>
             <label className="flex min-w-0 flex-col gap-1 text-sm">
               <span className="text-muted-foreground">Pilih dari</span>
-              <NativeSelect value={s.manual ? MANUAL : (s.id ?? '')} onChange={(e) => pick(i, e.target.value)}>
-                <option value="">Pilih penanda tangan</option>
-                {pejabat.length > 0 && <optgroup label="Pejabat penanda tangan">{pejabat.map((u) => <option key={u.id} value={u.id}>{label(u)}</option>)}</optgroup>}
-                {lain.length > 0 && <optgroup label="Pengguna lain">{lain.map((u) => <option key={u.id} value={u.id}>{label(u)}</option>)}</optgroup>}
-                <option value={MANUAL}>Isi sendiri (bukan pengguna aplikasi)…</option>
-              </NativeSelect>
+              <Combobox value={s.manual ? MANUAL : (s.id ? String(s.id) : '')} onChange={(v) => pick(i, v)} emptyLabel="Pilih penanda tangan" placeholder="Pilih penanda tangan" searchPlaceholder="Cari nama atau jabatan…"
+                options={[
+                  ...pejabat.map((u) => ({ value: String(u.id), label: u.nama, description: u.jabatan || 'Pejabat penanda tangan' })),
+                  ...lain.map((u) => ({ value: String(u.id), label: u.nama, description: `${u.jabatan ? `${u.jabatan} · ` : ''}pengguna lain` })),
+                  { value: MANUAL, label: 'Isi sendiri…', description: 'Pejabat yang tidak punya akun aplikasi' },
+                ]} />
             </label>
             {s.manual && (
               <div className="grid gap-2 sm:grid-cols-2">

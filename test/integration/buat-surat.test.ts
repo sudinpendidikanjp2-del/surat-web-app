@@ -42,7 +42,7 @@ const template = async (kode: string) => {
 test('penanda tangan: nama, jabatan, dan NIP terisi dari pengguna atau data tambahan; blok diulang per orang', async () => {
   const v = await template('sudin-surat-dinas');
   const users = await kasi.get('/api/users/options');
-  const pimpinan = users.find((u: any) => u.role === 'pimpinan');
+  const pimpinan = users.find((u: any) => u.roles.some((r: any) => r.kode === 'pimpinan'));
   const base = { template_version_id: v.id, perihal: 'Susunan panitia', tujuan: 'Kepala Sekolah', tgl_surat: '2026-10-16', nomor_urut: '0779', kode_klasifikasi: 'PK.00.00', fields: { isi_surat: '<p>Isi surat.</p>' } };
   const one = await kasi.post('/api/buat-surat/pratinjau', { ...base, penandatangan: [{ id: pimpinan.id, jabatan: 'Plt. Kepala Dinas' }] });
   assert.match(one.html, new RegExp(pimpinan.nama));
@@ -65,7 +65,7 @@ test('template PKL: nama dan NIP kepala adalah penanda tangan, bukan isian yang 
   assert.equal(byName.nip_kepala_sudin.sistem, true);
   assert.equal(byName.nama_sekolah.sistem, false);
   const users = await kasi.get('/api/users/options');
-  const pimpinan = users.find((u: any) => u.role === 'pimpinan');
+  const pimpinan = users.find((u: any) => u.roles.some((r: any) => r.kode === 'pimpinan'));
   const r = await kasi.post('/api/buat-surat/pratinjau', { template_version_id: v.id, tgl_surat: '2026-10-14', nomor_urut: '45', penandatangan: [{ id: pimpinan.id }], fields: { nama_sekolah: 'SMK Uji' } });
   assert.match(r.html, new RegExp(pimpinan.nama));
 });

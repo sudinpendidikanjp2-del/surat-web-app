@@ -29,8 +29,8 @@ export function GeneratorPage() {
   const src = useLetterIn(dari || '', Boolean(dari));
   const users = useUserOptions();
   const people = useMemo(() => users.data || [], [users.data]);
-  // Penanda tangan awal: pimpinan, bila ada. Pengguna dapat menggantinya atau menambah orang lain.
-  const pimpinan = useMemo(() => people.find((u) => u.role === 'pimpinan'), [people]);
+  // Penanda tangan awal: pejabat yang memutuskan (pimpinan), bila ada. Pengguna dapat menggantinya atau menambah orang lain.
+  const pimpinan = useMemo(() => people.find((u) => can.signer(u) && can.approve(u)), [people]);
   const active = detail.data?.versions.find((v) => v.aktif);
   const l = dari ? src.data?.letter : undefined;
   const initial: LetterValues = {

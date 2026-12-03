@@ -1,6 +1,5 @@
 'use client';
-import { useId } from 'react';
-import { Input } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
 import { Field } from '@/components/app/form-field';
 import { useInstansiOptions, useKlasifikasiOptions, type InstansiOption } from './api';
 
@@ -17,7 +16,6 @@ export function KlasifikasiField({ value, onChange, label = 'Klasifikasi arsip',
   /** Kode yang disarankan di atas yang terakhir dipakai (mis. kode bawaan template). */
   suggest?: { kode: string; label: string }[];
 }) {
-  const listId = useId();
   const opts = useKlasifikasiOptions().data || [];
   // Saran: kode bawaan template, lalu kode yang terakhir dipakai surat lain (maksimal lima).
   const recent = opts.filter((o) => o.terakhir).sort((a, b) => String(b.terakhir).localeCompare(String(a.terakhir))).slice(0, 5).map((o) => ({ kode: o.kode, label: o.nama }));
@@ -28,8 +26,9 @@ export function KlasifikasiField({ value, onChange, label = 'Klasifikasi arsip',
   return (
     <Field className={className} label={label} hint={info}>
       {(p) => <>
-        <Input {...p} list={listId} value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} className="font-mono" placeholder="Mis. PK.00.00" />
-        <datalist id={listId}>{opts.map((o) => <option key={o.kode} value={o.kode}>{o.nama}</option>)}</datalist>
+        <Combobox {...p} mono allowCustom normalizeCustom={(v) => v.toUpperCase()} value={value} onChange={onChange}
+          options={opts.map((o) => ({ value: o.kode, description: o.nama }))}
+          placeholder="Pilih klasifikasi" searchPlaceholder="Cari kode atau nama klasifikasi…" emptyLabel="Tanpa klasifikasi" />
         {chips.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kode yang disarankan">
             <span className="text-xs text-muted-foreground">Saran:</span>
@@ -55,22 +54,22 @@ export function InstansiUnitFields({ instansi, unit, onInstansi, onUnit, instans
   /** Sembunyikan unit kerja (template hanya memuat instansi). */
   hideUnit?: boolean;
 }) {
-  const instId = useId();
-  const unitId = useId();
   const list = useInstansiOptions().data || [];
   const picked = instansi ? findInstansi(list, instansi) : undefined;
   const units = picked?.units || [];
   return (
     <>
       <Field className={className} label={instansiLabel} hint={instansiHint ?? 'Ketik untuk memilih dari daftar instansi, atau tulis yang baru.'}>{(p) => <>
-        <Input {...p} list={instId} value={instansi} onChange={(e) => onInstansi(e.target.value, findInstansi(list, e.target.value))} autoComplete="off" />
-        <datalist id={instId}>{list.map((x) => <option key={x.id} value={x.nama}>{x.singkatan || ''}</option>)}</datalist>
+        <Combobox {...p} allowCustom value={instansi} onChange={(v) => onInstansi(v, findInstansi(list, v))}
+          options={list.map((x) => ({ value: x.nama, description: x.singkatan || undefined }))}
+          placeholder="Pilih atau tulis instansi" searchPlaceholder="Cari instansi…" />
         {notes?.instansi}
       </>}</Field>
       {!hideUnit && <Field className={className} label={unitLabel}
         hint={!instansi ? 'Pilih instansinya dahulu, lalu unit kerjanya (bila ada).' : units.length ? `Unit kerja di ${picked!.singkatan || picked!.nama}. Boleh ditulis lain.` : 'Kosongkan bila surat ditujukan ke instansinya langsung.'}>{(p) => <>
-        <Input {...p} list={unitId} value={unit} onChange={(e) => onUnit(e.target.value)} autoComplete="off" />
-        <datalist id={unitId}>{units.map((u) => <option key={u} value={u} />)}</datalist>
+        <Combobox {...p} allowCustom value={unit} onChange={onUnit}
+          options={units.map((u) => ({ value: u }))}
+          placeholder={instansi ? 'Pilih atau tulis unit kerja' : 'Pilih instansi dahulu'} searchPlaceholder="Cari unit kerja…" emptyLabel="Tanpa unit kerja" />
         {notes?.unit}
       </>}</Field>}
     </>

@@ -10,7 +10,9 @@ const UNITS = [
 const USERS = [
   { username: 'admin', nama: 'Admin Sistem', role: 'superadmin', unit: 'TU', jabatan: 'Administrator Sistem' },
   { username: 'tu', nama: 'Petugas Tata Usaha', role: 'tu', unit: 'TU', jabatan: 'Petugas Persuratan' },
+  { username: 'penaklik', nama: 'Petugas Penaklik', role: 'penaklik', unit: 'TU', jabatan: 'Penaklik Surat' },
   { username: 'pimpinan', nama: 'Kepala Kantor', role: 'pimpinan', unit: 'PIM', jabatan: 'Kepala', nip: '000000000000000001', pangkat: 'Pembina' },
+  { username: 'sekretaris', nama: 'Sekretaris Pimpinan', role: 'sekretaris', unit: 'PIM', jabatan: 'Sekretaris Pimpinan' },
   { username: 'kasi.data', nama: 'Kepala Seksi Data', role: 'pejabat', unit: 'DATA', jabatan: 'Kepala Seksi Data', nip: '000000000000000002', pangkat: 'Penata' },
   { username: 'andi', nama: 'Andi', role: 'pelaksana', unit: 'DATA', jabatan: 'Pelaksana' },
   { username: 'budi', nama: 'Budi', role: 'pelaksana', unit: 'DATA', jabatan: 'Pelaksana' },
@@ -19,7 +21,7 @@ const USERS = [
 
 const DEFAULT_SETTINGS = {
   instansi: { nama: 'Sudin Pendidikan JP2', alamat: '', kota: 'Jakarta', kode_unit: 'Sudin-JP2' },
-  penomoran: { format: '{kode}/{urut}/{unit}/{bulan_romawi}/{tahun}', kode_default: '421', digits: 3 },
+  penomoran: { format: '{klasifikasi}/{urut}/{unit}/{bulan_romawi}/{tahun}', kode_default: '421', digits: 3 },
   sla: { Rendah: 5, Normal: 5, Tinggi: 3, Mendesak: 1 },
 };
 
@@ -37,7 +39,7 @@ export async function ensureBaseData(d: Deps, opts: { production: boolean; seedP
       for (const u of USERS) {
         await r.users.insert({
           username: u.username, nama: u.nama, nip: 'nip' in u ? u.nip : null, pangkat: 'pangkat' in u ? u.pangkat : null,
-          jabatan: u.jabatan, email: null, role: u.role, unit_id: await r.units.idByCode(u.unit), password_hash: hash,
+          jabatan: u.jabatan, email: null, role_ids: [(await r.roles.idByKode(u.role))!], unit_id: await r.units.idByCode(u.unit), password_hash: hash,
         });
       }
       console.info(`Akun awal dibuat (${USERS.map((u) => u.username).join(', ')}). Kata sandi awal: ${pw}. Segera ganti.${generated ? ' (dibuat acak, catat sekarang, tidak ditampilkan lagi)' : ''}`);

@@ -1,17 +1,21 @@
 'use client';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { DeleteDialog } from '@/components/app/delete-dialog';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
+import { Combobox } from '@/components/ui/combobox';
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ActionDialog } from '@/components/app/action-dialog';
 import { FilePicker } from '@/components/app/file-picker';
 import { Field } from '@/components/app/form-field';
 import { Page, PageHeader, Section } from '@/components/app/page';
 import { Async, Loading, ErrorState } from '@/components/app/states';
+import { DocPreview } from '@/components/app/doc-preview';
 import { Stamp } from '@/components/app/status';
 import { useAction } from '@/components/app/use-action';
 import type { TemplateField } from '@/domain/letter-out';
@@ -22,12 +26,13 @@ import { api } from '@/lib/api-client';
 import { fmtDateTime } from '@/lib/format';
 
 type Version = TemplateDetail['versions'][number];
-type Open = { kind: 'edit' } | { kind: 'upload' } | { kind: 'fields'; v: Version } | { kind: 'preview'; v: Version } | { kind: 'activate'; v: Version } | null;
+type Open = { kind: 'edit' } | { kind: 'delete' } | { kind: 'upload' } | { kind: 'fields'; v: Version } | { kind: 'preview'; v: Version } | { kind: 'activate'; v: Version } | null;
 
 const TYPE_LABEL: Record<Exclude<TemplateField['type'], 'table'>, string> = { text: 'Satu baris', textarea: 'Beberapa baris', rich: 'Teks kaya (tabel, daftar)', date: 'Tanggal' };
 
 export function TemplateDetailPage({ id }: { id: string }) {
   const q = useTemplate(id);
+  const router = useRouter();
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   return (
@@ -39,6 +44,7 @@ export function TemplateDetailPage({ id }: { id: string }) {
               intro={`${t.jenis}. ${t.aktif ? 'Dapat dipilih di halaman Buat Surat.' : 'Tidak dipakai: tidak muncul di halaman Buat Surat.'}`}>
               <Button onClick={() => setOpen({ kind: 'upload' })}>Unggah Versi Baru</Button>
               <Button variant="outline" onClick={() => setOpen({ kind: 'edit' })}>Ubah Keterangan</Button>
+              <Button variant="destructive" onClick={() => setOpen({ kind: 'delete' })}>Hapus Template</Button>
             </PageHeader>
             <Section title="Versi template" intro="Hanya satu versi yang dipakai untuk surat baru. Versi lama tetap tersimpan dan dapat dipakai lagi.">
               <ol className="flex flex-col gap-3">
@@ -61,6 +67,8 @@ export function TemplateDetailPage({ id }: { id: string }) {
               </ol>
             </Section>
             {open?.kind === 'edit' && <EditDialog t={t} onClose={close} />}
+            {open?.kind === 'delete' && <DeleteDialog open onOpenChange={(o) => !o && close()} title={`Hapus template ${t.nama}?`} path={`/templates/${t.id}`} keys={['template', 'templates']} success="Template sudah dihapus."
+              description="Template beserta semua versinya dihapus. Bila sudah ada surat yang dibuat darinya, cukup nonaktifkan lewat Ubah Keterangan." onDone={() => router.push('/buat-surat/template')} />}
             {open?.kind === 'upload' && <UploadDialog id={t.id} onClose={close} />}
             {open?.kind === 'fields' && <FieldsDialog id={t.id} v={open.v} onClose={close} />}
             {open?.kind === 'preview' && <PreviewDialog id={t.id} v={open.v} onClose={close} />}
@@ -83,7 +91,7 @@ function EditDialog({ t, onClose }: { t: TemplateDetail['template']; onClose: ()
     <ActionDialog open onOpenChange={(o) => !o && onClose()} title="Ubah keterangan template" error={save.error?.message} confirmLabel="Simpan Perubahan" pending={save.isPending} onConfirm={() => save.mutate()}>
       <div className="flex flex-col gap-5">
         <Field label="Nama template" required>{(p) => <Input {...p} value={v.nama} onChange={put('nama')} />}</Field>
-        <Field label="Jenis surat" required hint="Pilih dari daftar jenis surat di Data Referensi, atau ketik yang lain.">{(p) => <><Input {...p} list="jenis-surat" value={v.jenis} onChange={put('jenis')} autoComplete="off" /><datalist id="jenis-surat">{jenisList.map((x) => <option key={x} value={x} />)}</datalist></>}</Field>
+        <Field label="Jenis surat" required hint="Pilih dari daftar jenis surat di Data Referensi, atau ketik yang lain.">{(p) => <Combobox {...p} allowCustom value={v.jenis} onChange={(x) => put('jenis')({ target: { value: x } })} options={jenisList.map((x) => ({ value: x }))} placeholder="Pilih atau tulis jenis surat" searchPlaceholder="Cari jenis surat…" />}</Field>
         <Field label="Kode klasifikasi">{(p) => <Input {...p} value={v.kode_klasifikasi} onChange={put('kode_klasifikasi')} />}</Field>
         <Field label="Keterangan">{(p) => <Textarea {...p} value={v.deskripsi} onChange={put('deskripsi')} />}</Field>
         <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 text-sm">
@@ -159,7 +167,7 @@ function FieldsDialog({ id, v, onClose }: { id: number; v: Version; onClose: () 
 }
 
 function PreviewDialog({ id, v, onClose }: { id: number; v: Version; onClose: () => void }) {
-  const q = useQuery({ queryKey: ['template-preview', id, v.id], queryFn: () => api.get<{ html: string }>(`/templates/${id}/versi/${v.id}/pratinjau`) });
+  const q = useQuery({ queryKey: ['template-preview', id, v.id], queryFn: () => api.get<{ html?: string; halaman?: string[] }>(`/templates/${id}/versi/${v.id}/pratinjau`) });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-4xl">
@@ -169,7 +177,7 @@ function PreviewDialog({ id, v, onClose }: { id: number; v: Version; onClose: ()
         </DialogHeader>
         <DialogBody>
           {q.isPending ? <Loading label="Sedang menyiapkan contoh…" /> : q.isError ? <ErrorState error={q.error} retry={() => q.refetch()} />
-            : <div className="preview-doc rounded-md border border-border p-6 sm:p-10" dangerouslySetInnerHTML={{ __html: q.data.html }} />}
+            : <div className="rounded-xl border border-border bg-muted p-3 sm:p-5"><DocPreview halaman={q.data.halaman} html={q.data.html} /></div>}
         </DialogBody>
       </DialogContent>
     </Dialog>
