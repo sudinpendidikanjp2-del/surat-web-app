@@ -12,11 +12,16 @@ export const findInstansi = (list: InstansiOption[], nama: string) => list.find(
  * Kode klasifikasi arsip: ketik kode atau nama untuk memilih dari daftar Kepgub. Nama klasifikasi tampil di bawahnya,
  * sehingga salah ketik langsung terlihat. Kode yang belum terdaftar tetap boleh dipakai.
  */
-export function KlasifikasiField({ value, onChange, label = 'Klasifikasi arsip', hint, className, note }: {
+export function KlasifikasiField({ value, onChange, label = 'Klasifikasi arsip', hint, className, note, suggest }: {
   value: string; onChange: (v: string) => void; label?: string; hint?: string; className?: string; note?: React.ReactNode;
+  /** Kode yang disarankan di atas yang terakhir dipakai (mis. kode bawaan template). */
+  suggest?: { kode: string; label: string }[];
 }) {
   const listId = useId();
   const opts = useKlasifikasiOptions().data || [];
+  // Saran: kode bawaan template, lalu kode yang terakhir dipakai surat lain (maksimal lima).
+  const recent = opts.filter((o) => o.terakhir).sort((a, b) => String(b.terakhir).localeCompare(String(a.terakhir))).slice(0, 5).map((o) => ({ kode: o.kode, label: o.nama }));
+  const chips = [...(suggest || []), ...recent].filter((c, i, a) => a.findIndex((x) => x.kode === c.kode) === i && c.kode.toUpperCase() !== value.trim().toUpperCase());
   const hit = value ? opts.find((o) => o.kode.toUpperCase() === value.trim().toUpperCase()) : undefined;
   const info = !value ? (hint ?? (opts.length ? 'Ketik kode atau nama, lalu pilih dari daftar.' : 'Daftar kode belum diisi. Admin dapat mengimpornya di Klasifikasi Arsip.'))
     : hit ? hit.nama : 'Kode ini belum ada di daftar klasifikasi.';
@@ -25,6 +30,15 @@ export function KlasifikasiField({ value, onChange, label = 'Klasifikasi arsip',
       {(p) => <>
         <Input {...p} list={listId} value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} autoComplete="off" spellCheck={false} className="font-mono" placeholder="Mis. PK.00.00" />
         <datalist id={listId}>{opts.map((o) => <option key={o.kode} value={o.kode}>{o.nama}</option>)}</datalist>
+        {chips.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kode yang disarankan">
+            <span className="text-xs text-muted-foreground">Saran:</span>
+            {chips.map((c) => (
+              <button key={c.kode} type="button" title={c.label} onClick={() => onChange(c.kode)}
+                className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-xs hover:border-strong">{c.kode}</button>
+            ))}
+          </div>
+        )}
         {note}
       </>}
     </Field>
@@ -35,9 +49,11 @@ export function KlasifikasiField({ value, onChange, label = 'Klasifikasi arsip',
  * Instansi lalu unit kerjanya (unit kerja adalah bagian dari instansi). Keduanya dapat dipilih dari daftar atau
  * diketik bebas. Daftar unit mengikuti instansi yang dipilih.
  */
-export function InstansiUnitFields({ instansi, unit, onInstansi, onUnit, instansiLabel = 'Instansi', unitLabel = 'Unit kerja', instansiHint, notes, className }: {
+export function InstansiUnitFields({ instansi, unit, onInstansi, onUnit, instansiLabel = 'Instansi', unitLabel = 'Unit kerja', instansiHint, notes, className, hideUnit }: {
   instansi: string; unit: string; onInstansi: (v: string, picked: InstansiOption | undefined) => void; onUnit: (v: string) => void;
   instansiLabel?: string; unitLabel?: string; instansiHint?: string; notes?: { instansi?: React.ReactNode; unit?: React.ReactNode }; className?: string;
+  /** Sembunyikan unit kerja (template hanya memuat instansi). */
+  hideUnit?: boolean;
 }) {
   const instId = useId();
   const unitId = useId();
@@ -51,12 +67,12 @@ export function InstansiUnitFields({ instansi, unit, onInstansi, onUnit, instans
         <datalist id={instId}>{list.map((x) => <option key={x.id} value={x.nama}>{x.singkatan || ''}</option>)}</datalist>
         {notes?.instansi}
       </>}</Field>
-      <Field className={className} label={unitLabel}
+      {!hideUnit && <Field className={className} label={unitLabel}
         hint={!instansi ? 'Pilih instansinya dahulu, lalu unit kerjanya (bila ada).' : units.length ? `Unit kerja di ${picked!.singkatan || picked!.nama}. Boleh ditulis lain.` : 'Kosongkan bila surat ditujukan ke instansinya langsung.'}>{(p) => <>
         <Input {...p} list={unitId} value={unit} onChange={(e) => onUnit(e.target.value)} autoComplete="off" />
         <datalist id={unitId}>{units.map((u) => <option key={u} value={u} />)}</datalist>
         {notes?.unit}
-      </>}</Field>
+      </>}</Field>}
     </>
   );
 }

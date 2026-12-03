@@ -1,7 +1,7 @@
 import type { Actor } from '@/domain/roles';
 import { invalid, isAppError } from '@/domain/errors';
 import type { Repos } from './ports';
-import type { BackupStore, DocumentRenderer, FileStorage, GoogleApi, OcrEngine, PasswordHasher, QrEncoder, RateLimiter, SessionTokens, UnitOfWork } from './ports';
+import type { BackupStore, DocumentRenderer, FileStorage, GoogleApi, OcrEngine, PasswordHasher, QrEncoder, RateLimiter, SessionTokens, TextAssistant, UnitOfWork } from './ports';
 
 /**
  * Semua ketergantungan use case, disuntikkan dari composition root (src/server/container.ts).
@@ -12,6 +12,7 @@ export interface Deps {
   files: FileStorage;
   documents: DocumentRenderer;
   ocr: OcrEngine;
+  ai: TextAssistant;
   qr: QrEncoder;
   passwords: PasswordHasher;
   tokens: SessionTokens;

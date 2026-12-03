@@ -10,8 +10,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { invalid, isAppError, unavailable } from '@/domain/errors';
 import { hariTanggalIndo, tanggalIndo } from '@/domain/calendar';
-import { BAWAAN, SISTEM_FIELDS, tableRows, type TemplateField } from '@/domain/letter-out';
-import type { DefaultTemplate, DocumentRenderer, LampiranPage, RenderValues } from '@/server/application/ports';
+import { BAWAAN, MAX_SIGNERS, SISTEM_FIELDS, signerField, tableRows, type TemplateField } from '@/domain/letter-out';
+import type { DefaultTemplate, DocumentRenderer, LampiranPage, RenderValues, SignerValue } from '@/server/application/ports';
 import { richToBlocks, richToRuns, textWidth } from './rich-ooxml';
 
 const run = promisify(execFile);
@@ -133,6 +133,53 @@ export function nomorIsUrut(buffer: Buffer) {
   }
 }
 
+const SIGNER_LOOP = 'blok_penandatangan';
+const count = (s: string, re: RegExp) => (s.match(re) || []).length;
+
+/**
+ * Blok tanda tangan: dari paragraf pertama sampai terakhir yang memuat placeholder penanda tangan (jabatan, nama, NIP, dan
+ * ruang tanda tangan di antaranya). Diulang untuk penanda tangan kedua dan seterusnya. Null bila tidak ada, atau
+ * bila blok melintasi tabel atau sel (penempatan berdampingan) yang tidak aman diulang.
+ */
+function signerBlock(xml: string): { start: number; end: number; names: string[] } | null {
+  let start = -1; let end = -1;
+  const names = new Set<string>();
+  for (const m of xml.matchAll(PARAGRAPH)) {
+    const found = [...textOf(m[0]).matchAll(PLACEHOLDER)].map((x) => x[1]).filter((n) => {
+      const s = signerField(n);
+      return s && s.index === 0;
+    });
+    if (!found.length) continue;
+    found.forEach((n) => names.add(n));
+    if (start < 0) start = m.index!;
+    end = m.index! + m[0].length;
+  }
+  if (start < 0) return null;
+  const inner = xml.slice(start, end);
+  for (const tag of ['w:tc', 'w:tr', 'w:tbl']) {
+    if (count(inner, new RegExp(`<${tag}[ >]`, 'g')) !== count(inner, new RegExp(`</${tag}>`, 'g'))) return null;
+  }
+  return { start, end, names: [...names] };
+}
+
+/** Semua placeholder di isi dan kop/kaki dokumen. */
+function allPlaceholders(zip: PizZip) {
+  const out = new Set<string>();
+  for (const f of zip.file(/^word\/(document|header\d*|footer\d*)\.xml$/)) for (const t of paragraphsText(f.asText())) for (const m of t.matchAll(PLACEHOLDER)) out.add(m[1]);
+  return out;
+}
+
+export function signerCapacity(buffer: Buffer): number {
+  let zip: PizZip;
+  try { zip = new PizZip(buffer); } catch { return 0; }
+  const idx = [...allPlaceholders(zip)].map((n) => signerField(n)).filter((s): s is NonNullable<typeof s> => s !== null);
+  if (!idx.length) return 0;
+  const top = Math.max(...idx.map((s) => s.index)) + 1;
+  if (top > 1) return top;
+  const xml = zip.file('word/document.xml')?.asText() ?? '';
+  return signerBlock(xml) ? MAX_SIGNERS : 1;
+}
+
 const RICH_MARK = (i: number) => `RICHFIELDMARK${i}X`;
 const PARAGRAPH = /<w:p(?: [^>]*)?>[\s\S]*?<\/w:p>/g;
 
@@ -196,12 +243,22 @@ function lampiranXml(page: LampiranPage, documentXml: string) {
  * richFields: nama isian yang nilainya HTML dari editor kaya; diubah menjadi paragraf, daftar, dan tabel Word.
  * lampiran: halaman lampiran tambahan di akhir surat.
  */
-export function renderDocx(buffer: Buffer, values: RenderValues, richFields: string[] = [], lampiran?: LampiranPage | null): Buffer {
+export function renderDocx(buffer: Buffer, values: RenderValues, richFields: string[] = [], lampiran?: LampiranPage | null, signers: SignerValue[] = []): Buffer {
   const zip = new PizZip(buffer);
   const docXml = zip.file('word/document.xml');
-  if (docXml) zip.file('word/document.xml', loopRows(docXml.asText()));
-  const rich = new Map<string, string>();
   const data: RenderValues = { ...values };
+  if (docXml) {
+    let xml = loopRows(docXml.asText());
+    // Lebih dari satu penanda tangan pada template dengan satu blok tanda tangan: blok itu diulang per orang.
+    const block = signers.length > 1 && signerCapacity(buffer) === MAX_SIGNERS ? signerBlock(xml) : null;
+    if (block) {
+      const tag = (t: string) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+      xml = xml.slice(0, block.start) + tag(`{{#${SIGNER_LOOP}}}`) + xml.slice(block.start, block.end) + tag(`{{/${SIGNER_LOOP}}}`) + xml.slice(block.end);
+      data[SIGNER_LOOP] = signers.map((s) => Object.fromEntries(block.names.map((n) => [n, s[signerField(n)!.kind] || ''])));
+    }
+    zip.file('word/document.xml', xml);
+  }
+  const rich = new Map<string, string>();
   richFields.forEach((name, i) => {
     const v = data[name];
     if (typeof v !== 'string' || !v) return;
@@ -457,6 +514,7 @@ export const docxRenderer: DocumentRenderer = {
   formatValues,
   render: renderDocx,
   nomorIsUrut,
+  signerCapacity,
   toHtml: docxToHtml,
   toPdf: docxToPdf,
   defaultTemplates: () => [

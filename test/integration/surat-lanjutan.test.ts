@@ -154,6 +154,11 @@ test('template kantor: tabel siswa berulang, nomor urut/klasifikasi, dan halaman
   assert.match(d.html, /Nahdiana Uji/);
 });
 
+test('bantuan AI belum aktif tanpa kunci: tampil sebagai belum aktif dan menolak dengan pesan jelas', async () => {
+  assert.equal((await kasi.get('/api/buat-surat/bantuan')).aktif, false);
+  await expectStatus(kasi.post('/api/buat-surat/bantuan', { mode: 'tulis', instruksi: 'undangan rapat' }), 501);
+});
+
 test('OCR surat keluar: hanya untuk yang boleh mencatat surat keluar', async () => {
   const f = new FormData();
   f.append('foto', new Blob([new Uint8Array(Buffer.from('bukan gambar'))]), 'x.txt');

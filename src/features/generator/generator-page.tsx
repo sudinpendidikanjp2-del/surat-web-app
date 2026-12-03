@@ -28,7 +28,9 @@ export function GeneratorPage() {
   const detail = useTemplate(tplId || null);
   const src = useLetterIn(dari || '', Boolean(dari));
   const users = useUserOptions();
-  const signers = useMemo(() => (users.data || []).filter((u) => ['pimpinan', 'pejabat', 'superadmin'].includes(u.role)), [users.data]);
+  const people = useMemo(() => users.data || [], [users.data]);
+  // Penanda tangan awal: pimpinan, bila ada. Pengguna dapat menggantinya atau menambah orang lain.
+  const pimpinan = useMemo(() => people.find((u) => u.role === 'pimpinan'), [people]);
   const active = detail.data?.versions.find((v) => v.aktif);
   const l = dari ? src.data?.letter : undefined;
   const initial: LetterValues = {
@@ -38,7 +40,7 @@ export function GeneratorPage() {
     tgl_surat: todayIso(),
     nomor_urut: '', kode_klasifikasi: detail.data?.template.kode_klasifikasi || l?.kode_klasifikasi || '',
     sifat: 'Biasa', lampiran: '',
-    penandatangan_id: signers.find((u) => u.role === 'pimpinan')?.id || null,
+    penandatangan: pimpinan ? [{ id: pimpinan.id, jabatan: pimpinan.jabatan || '' }] : [{}],
     fields: l ? { alamat_penerima: l.alamat || '', dasar_surat: `surat ${l.asal} nomor ${l.no_surat} tanggal ${fmtDate(l.tgl_surat)} perihal ${l.perihal}` } : ({} as Record<string, string>),
     lampiran_judul: '', lampiran_isi: '',
   };
@@ -47,7 +49,8 @@ export function GeneratorPage() {
     const p = new URLSearchParams({ perihal: f.perihal, tujuan: f.tujuan, tgl: f.tgl_surat, jenis: detail.data?.template.jenis || '' });
     if (nomor) p.set('nomor', nomor);
     for (const [k, v] of [['instansi', f.instansi], ['unit', f.unit_kerja], ['klasifikasi', f.kode_klasifikasi], ['lampiran', f.lampiran]] as const) if (v) p.set(k, v);
-    if (f.penandatangan_id) p.set('penandatangan', String(f.penandatangan_id));
+    const first = f.penandatangan.find((s) => s.id);
+    if (first?.id) p.set('penandatangan', String(first.id));
     if (dari) p.set('dari', dari);
     router.push(`/surat-keluar/baru?${p}`);
   };
@@ -79,7 +82,8 @@ export function GeneratorPage() {
       {tplId && (
         <Section title="2. Isi surat, lihat hasilnya, lalu unduh" intro="Cetak dan tanda tangani hasil unduhan. Tombol di bawah formulir membawa isian ini ke pencatatan surat keluar; pindaian tidak wajib sebelum surat ditandatangani.">
           {detail.isPending || (dari && src.isPending) || users.isPending ? <Loading /> : !active ? <Empty title="Template ini belum siap dipakai" /> : (
-            <LetterForm key={`${tplId}-${l?.id || 0}-${signers.length}-${detail.data?.template.id}`} fields={active.fields} versionId={active.id} initial={initial} signers={signers}
+            <LetterForm key={`${tplId}-${l?.id || 0}-${people.length}-${detail.data?.template.id}`} fields={active.fields} versionId={active.id} initial={initial} users={people}
+              templateKode={detail.data?.template.kode_klasifikasi} jenis={detail.data?.template.jenis || ''}
               pending={false} submitLabel="Catat Surat Keluar" onSubmit={toRecord} />
           )}
         </Section>

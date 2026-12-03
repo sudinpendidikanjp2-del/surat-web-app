@@ -13,5 +13,5 @@ export function useRefValues(kategori: RefKategori, fallback: readonly string[])
 export type { InstansiOption };
 export const useInstansiOptions = () => useQuery({ queryKey: ['instansi-options'], queryFn: () => api.get<InstansiOption[]>('/instansi/options'), staleTime: 300_000 });
 
-export type KlasifikasiOption = Pick<Klasifikasi, 'kode' | 'nama'>;
+export type KlasifikasiOption = Pick<Klasifikasi, 'kode' | 'nama'> & { terakhir: string | null };
 export const useKlasifikasiOptions = () => useQuery({ queryKey: ['klasifikasi-options'], queryFn: () => api.get<KlasifikasiOption[]>('/klasifikasi/options'), staleTime: 300_000 });
