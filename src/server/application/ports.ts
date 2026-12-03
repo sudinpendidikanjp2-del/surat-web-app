@@ -78,7 +78,7 @@ export interface KlasifikasiFilter { q?: string; aktif: boolean | null }
 export interface KlasifikasiRepo {
   list(f: KlasifikasiFilter, q: Record<string, string | undefined>): Promise<{ items: Klasifikasi[]; total: number; page: number; pageSize: number }>;
   all(f: KlasifikasiFilter): Promise<Klasifikasi[]>;
-  options(): Promise<Pick<Klasifikasi, 'kode' | 'nama'>[]>;
+  options(): Promise<(Pick<Klasifikasi, 'kode' | 'nama'> & { terakhir: string | null })[]>;
   find(id: number): Promise<Klasifikasi | null>;
   remove(id: number): Promise<boolean>;
   idByKode(kode: string): Promise<number | null>;
@@ -463,6 +463,8 @@ export interface FileStorage {
 
 /** Nilai untuk template: teks, atau daftar baris untuk tabel berulang. */
 export type RenderValues = Record<string, string | Record<string, string>[]>;
+/** Data satu penanda tangan yang sudah lengkap, siap ditulis ke surat. */
+export interface SignerValue { nama: string; jabatan: string; nip: string; pangkat: string }
 export interface LampiranPage { judul: string; html: string; rujukan: [string, string][] }
 /** Template bawaan: `docx()` membuat atau membaca file DOCX-nya. */
 export interface DefaultTemplate { nama: string; kode: string; jenis: string; deskripsi: string; kode_klasifikasi?: string; docx(): Buffer }
@@ -473,7 +475,9 @@ export interface DocumentRenderer {
    * richFields: isian bertipe rich yang nilainya HTML editor dan diubah menjadi paragraf/tabel Word.
    * lampiran: halaman lampiran tambahan di akhir surat (rujukan surat, judul, isi kaya).
    */
-  render(template: Buffer, values: RenderValues, richFields?: string[], lampiran?: LampiranPage | null): Buffer;
+  render(template: Buffer, values: RenderValues, richFields?: string[], lampiran?: LampiranPage | null, signers?: SignerValue[]): Buffer;
+  /** Jumlah penanda tangan yang dapat dicetak template (0: tidak ada tempat tanda tangan; 1: satu; lebih: blok diulang atau bernomor). */
+  signerCapacity(template: Buffer): number;
   /** Template menulis nomor sebagai {{nomor_surat}}/{{nomor_klasifikasi}}: {{nomor_surat}} cukup nomor urutnya. */
   nomorIsUrut(template: Buffer): boolean;
   toHtml(docx: Buffer): Promise<string>;
@@ -487,6 +491,11 @@ export interface DocumentRenderer {
 export type OcrKind = 'masuk' | 'keluar';
 export interface OcrResult { fields: Record<string, { value: string; conf: number; review?: boolean }>; missing: string[]; quality: { meanConf: number; warnings: string[] } & Record<string, unknown>; text: string; preview?: string; pages?: number }
 export interface OcrEngine { recognize(image: Buffer, kind?: OcrKind): Promise<OcrResult> }
+/** Asisten penulisan teks (mis. Gemini). Hasilnya hanya usulan yang diperiksa pengguna sebelum dipakai. */
+export interface TextAssistant {
+  enabled(): boolean;
+  generate(p: { system: string; prompt: string }): Promise<string>;
+}
 export interface QrEncoder { toDataUrl(text: string, width: number): Promise<string> }
 export interface PasswordHasher { hash(pw: string): Promise<string>; verify(pw: string, stored: string): Promise<boolean> }
 export interface SessionTokens { create(bytes?: number): string; hash(token: string): string }

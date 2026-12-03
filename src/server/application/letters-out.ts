@@ -227,7 +227,6 @@ export async function inspect(d: Deps, ctx: Ctx, id: number, b: Body) {
     const lo = await lockOut(r, ctx, id);
     if (!letterOutAbilities(ctx.actor, lo).periksa) throw forbidden(lo.status === 'DICATAT' ? 'Hanya penaklik yang dapat memeriksa surat keluar' : 'Surat ini tidak sedang menunggu pemeriksaan penaklik');
     if (aksi === 'setuju') {
-      if ((await r.attachments.countKategori('keluar', id, 'DRAF')) === 0) throw invalid('Draf surat belum diunggah. Minta seksi mengunggahnya, atau minta revisi');
       await r.lettersOut.setStatus(id, 'PEMERIKSAAN_PEJABAT');
       await r.lettersOut.addApproval(id, ctx.actor.id, 'PENAKLIK_SETUJU', catatan);
       await r.journal.event({ letterInId: lo.letter_in_id, letterOutId: id, userId: ctx.actor.id, tipe: 'periksa', teks: `Disetujui penaklik${catatan ? `: ${catatan}` : ''}. Menunggu pemeriksaan dan paraf pejabat` });
@@ -255,7 +254,6 @@ export async function initial(d: Deps, ctx: Ctx, id: number, b: Body, files: Inc
     if (!letterOutAbilities(ctx.actor, lo).paraf) throw forbidden(lo.status === 'PEMERIKSAAN_PEJABAT' ? 'Hanya pejabat atau pimpinan yang dapat memaraf surat' : 'Surat ini tidak sedang menunggu pemeriksaan pejabat');
     if (aksi === 'setuju') {
       for (const f of files) await saveAttachment(d, r, { file: f, kategori: 'PARAF', letterOutId: id, userId: ctx.actor.id });
-      if ((await r.attachments.countKategori('keluar', id, 'PARAF')) === 0) throw invalid('Unggah pindaian surat yang sudah diparaf');
       await r.lettersOut.setStatus(id, 'MENUNGGU_TTD');
       await r.lettersOut.addApproval(id, ctx.actor.id, 'PARAF', catatan);
       await r.journal.event({ letterInId: lo.letter_in_id, letterOutId: id, userId: ctx.actor.id, tipe: 'periksa', teks: `Surat diparaf pejabat${catatan ? `: ${catatan}` : ''}. Surat fisik diserahkan kepada sekretaris pimpinan untuk ditandatangani` });

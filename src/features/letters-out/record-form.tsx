@@ -135,7 +135,7 @@ export function RecordForm({ initial, existingNomor, withFiles, allowSudahTtd, f
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 flex-col gap-1">
               <h2 className="text-base font-bold">{fileTitle || (f.sudah_ttd ? 'Pindaian surat yang sudah ditandatangani' : 'Draf surat')}</h2>
-              <p className="text-sm text-muted-foreground">Pilih berkas suratnya (PDF atau foto), lalu sistem mengisi formulir dari halaman pertama: nomor, tanggal, perihal, tujuan, jenis, sifat, lampiran, dan penanda tangan.</p>
+              <p className="text-sm text-muted-foreground">Berkas tidak wajib pada tahap sebelum tanda tangan: lewati bagian ini bila belum ada, atau unggah kemudian. Bila ada, pilih berkas suratnya (PDF atau foto), lalu sistem mengisi formulir dari halaman pertama: nomor, tanggal, perihal, tujuan, jenis, sifat, lampiran, dan penanda tangan.</p>
             </div>
             {ocr && <Badge tone={ocr.quality.engine === 'gemini' ? 'yellow' : 'neutral'} className="shrink-0">{ocr.quality.engine === 'gemini' ? 'Dibaca dengan Gemini AI' : 'Dibaca dengan pembaca bawaan'}</Badge>}
           </div>
@@ -153,7 +153,7 @@ export function RecordForm({ initial, existingNomor, withFiles, allowSudahTtd, f
               </div>
             </div>
           )}
-          <FilePicker files={files} onChange={setFiles} accept=".pdf,.png,.jpg,.jpeg" label="Tambah file lain" hint="PDF, Word, atau foto. Boleh menyusul, tetapi penaklik baru dapat menyetujui setelah draf diunggah." />
+          <FilePicker files={files} onChange={setFiles} accept=".pdf,.png,.jpg,.jpeg" label="Tambah file lain" hint="PDF, Word, atau foto. Tidak wajib sebelum surat ditandatangani; boleh diunggah kemudian." />
           {allowSudahTtd && (
             <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-border px-3 text-sm">
               <Checkbox checked={Boolean(f.sudah_ttd)} onCheckedChange={(c) => setF((s) => ({ ...s, sudah_ttd: c === true }))} />

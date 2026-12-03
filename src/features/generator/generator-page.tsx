@@ -15,7 +15,7 @@ import { LetterForm, type LetterValues } from './letter-form';
 
 /**
  * Buat Surat: pilih template, isi sambil melihat hasilnya, lalu unduh Word atau PDF untuk dicetak dan ditandatangani.
- * Tidak ada yang disimpan di sini. Setelah ditandatangani, surat dicatat di Surat Keluar (tombol di bawah formulir
+ * Tidak ada yang disimpan di sini. Surat dicatat di Surat Keluar, sebelum atau sesudah ditandatangani (tombol di bawah formulir
  * membawa perihal, tujuan, tanggal, dan nomor ke formulir pencatatan). Admin mengelola template dari halaman ini.
  */
 export function GeneratorPage() {
@@ -28,7 +28,9 @@ export function GeneratorPage() {
   const detail = useTemplate(tplId || null);
   const src = useLetterIn(dari || '', Boolean(dari));
   const users = useUserOptions();
-  const signers = useMemo(() => (users.data || []).filter((u) => can.signer(u)), [users.data]);
+  const people = useMemo(() => users.data || [], [users.data]);
+  // Penanda tangan awal: pejabat yang memutuskan (pimpinan), bila ada. Pengguna dapat menggantinya atau menambah orang lain.
+  const pimpinan = useMemo(() => people.find((u) => can.signer(u) && can.approve(u)), [people]);
   const active = detail.data?.versions.find((v) => v.aktif);
   const l = dari ? src.data?.letter : undefined;
   const initial: LetterValues = {
@@ -38,7 +40,7 @@ export function GeneratorPage() {
     tgl_surat: todayIso(),
     nomor_urut: '', kode_klasifikasi: detail.data?.template.kode_klasifikasi || l?.kode_klasifikasi || '',
     sifat: 'Biasa', lampiran: '',
-    penandatangan_id: signers.find((u) => can.approve(u))?.id || null,
+    penandatangan: pimpinan ? [{ id: pimpinan.id, jabatan: pimpinan.jabatan || '' }] : [{}],
     fields: l ? { alamat_penerima: l.alamat || '', dasar_surat: `surat ${l.asal} nomor ${l.no_surat} tanggal ${fmtDate(l.tgl_surat)} perihal ${l.perihal}` } : ({} as Record<string, string>),
     lampiran_judul: '', lampiran_isi: '',
   };
@@ -47,14 +49,15 @@ export function GeneratorPage() {
     const p = new URLSearchParams({ perihal: f.perihal, tujuan: f.tujuan, tgl: f.tgl_surat, jenis: detail.data?.template.jenis || '' });
     if (nomor) p.set('nomor', nomor);
     for (const [k, v] of [['instansi', f.instansi], ['unit', f.unit_kerja], ['klasifikasi', f.kode_klasifikasi], ['lampiran', f.lampiran]] as const) if (v) p.set(k, v);
-    if (f.penandatangan_id) p.set('penandatangan', String(f.penandatangan_id));
+    const first = f.penandatangan.find((s) => s.id);
+    if (first?.id) p.set('penandatangan', String(first.id));
     if (dari) p.set('dari', dari);
     router.push(`/surat-keluar/baru?${p}`);
   };
   return (
     <Page wide>
       <PageHeader title="Buat Surat"
-        intro={l ? `Surat balasan untuk ${l.no_agenda}. Perihal, tujuan, dan dasar surat sudah terisi.` : 'Pilih template, isi sambil melihat hasilnya, lalu unduh Word atau PDF untuk dicetak dan ditandatangani. Setelah ditandatangani, catat di Surat Keluar.'}>
+        intro={l ? `Surat balasan untuk ${l.no_agenda}. Perihal, tujuan, dan dasar surat sudah terisi.` : 'Pilih template, isi sambil melihat hasilnya, lalu unduh Word atau PDF untuk dicetak dan ditandatangani. Lalu catat di Surat Keluar; pindaian diunggah setelah ditandatangani.'}>
         {can.admin(user) && <Button asChild variant="outline"><Link href="/buat-surat/template"><SettingsIcon aria-hidden /> Kelola Template</Link></Button>}
       </PageHeader>
       <Section title="1. Pilih template">
@@ -77,10 +80,11 @@ export function GeneratorPage() {
         </Async>
       </Section>
       {tplId && (
-        <Section title="2. Isi surat, lihat hasilnya, lalu unduh" intro="Cetak dan tanda tangani hasil unduhan. Tombol di bawah formulir membawa isian ini ke pencatatan surat keluar.">
+        <Section title="2. Isi surat, lihat hasilnya, lalu unduh" intro="Cetak dan tanda tangani hasil unduhan. Tombol di bawah formulir membawa isian ini ke pencatatan surat keluar; pindaian tidak wajib sebelum surat ditandatangani.">
           {detail.isPending || (dari && src.isPending) || users.isPending ? <Loading /> : !active ? <Empty title="Template ini belum siap dipakai" /> : (
-            <LetterForm key={`${tplId}-${l?.id || 0}-${signers.length}-${detail.data?.template.id}`} fields={active.fields} versionId={active.id} initial={initial} signers={signers}
-              pending={false} submitLabel="Sudah Ditandatangani? Catat Surat Keluar" onSubmit={toRecord} />
+            <LetterForm key={`${tplId}-${l?.id || 0}-${people.length}-${detail.data?.template.id}`} fields={active.fields} versionId={active.id} initial={initial} users={people}
+              templateKode={detail.data?.template.kode_klasifikasi} jenis={detail.data?.template.jenis || ''}
+              pending={false} submitLabel="Catat Surat Keluar" onSubmit={toRecord} />
           )}
         </Section>
       )}

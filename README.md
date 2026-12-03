@@ -92,6 +92,11 @@ Sesuai MVP dan sebagian P1 PRD:
 - Tugas: beberapa tugas per surat, penanggung jawab, daftar periksa, progres, status delapan tahap, minta data, lampiran hasil.
 - Konfirmasi ke pemberi surat dan syarat penyelesaian (tugas selesai, balasan terkirim, konfirmasi dicatat).
 - **Buat Surat** (menu sendiri): pilih template DOCX, isi dengan **pratinjau berdampingan yang diperbarui saat mengetik**, lalu **unduh Word/PDF** untuk dicetak dan ditandatangani. Tidak ada yang disimpan; tombol di bawah formulir membawa perihal, tujuan, tanggal, nomor, dan klasifikasi ke pencatatan surat keluar.
+  - **Siapa yang boleh memakai**: pemegang izin *Membuat dan mengunggah surat keluar* (`keluar.tulis`; peran bawaan: Tata Usaha, Pejabat/Koordinator, Pelaksana, Admin Sistem). Pimpinan dan Pemantau tidak, kecuali admin memberi izinnya di menu Peran. Mengelola template hanya pemegang izin *Mengelola sistem*. Pilihan penanda tangan memuat pemegang izin *Dapat menjadi penanda tangan surat*, ditambah pengguna lain atau isian sendiri.
+  - **Formulir mengikuti template**: hanya isian yang tertulis di template yang tampil. Nomor urut, klasifikasi, tanggal, sifat, lampiran, tujuan, instansi, unit kerja, "di", perihal, dan penanda tangan muncul bila template memuat placeholder-nya; nama lain yang lazim dikenali (juga `{{nama_kepala_sudin}}` dan `{{nip_kepala_sudin}}` sebagai penanda tangan, bukan isian yang diketik).
+  - **Penanda tangan satu orang atau lebih**: pilih dari pejabat penanda tangan, dari pengguna lain, atau isi sendiri (nama, NIP, pangkat) untuk pejabat tanpa akun; jabatan di surat dapat diubah (Plt., a.n.). Blok tanda tangan template diulang per orang, atau memakai `{{nama_penandatangan_2}}` dan seterusnya bila template menyediakannya.
+  - **Bantuan AI untuk isi surat** (isi, lampiran, isian beberapa baris): tulis draf dari maksud singkat, atau perbaiki bahasa isi yang ada. Memakai `GEMINI_API_KEY` yang sama dengan OCR; teks dikirim ke Google, hasilnya hanya usulan di editor dan dicatat di Catatan Kegiatan (ukurannya saja, bukan isinya).
+  - **Saran data**: kode klasifikasi dari daftar (kode bawaan template dan yang terakhir dipakai), instansi lalu unit kerja, saran penerima ("Kepala <unit>"), tembusan dari daftar instansi dan unitnya, serta saran nama sekolah atau instansi pada isian template yang bernama sama.
   - Formulir berbagian: nomor dan tanggal (klasifikasi + nomor urut, disusun dengan pola kantor), tujuan (jabatan, instansi, unit kerja, "di"), isi, penanda tangan, dan **halaman lampiran** opsional (judul + isi dengan tabel; rujukan nomor dan tanggal surat ditulis otomatis), mis. daftar susunan panitia pada surat tugas.
   - **Template kantor** (kop Sudin Pendidikan Wilayah II) terpasang: Surat Dinas dan Balasan Permohonan PKL. Template sejenis dapat diunggah: nama placeholder yang lazim dikenali otomatis (`{{tujuan_surat}}`, `{{tempat_tujuan}}`, `{{tanggal_surat}}`, `{{nomor_urut}}`, `{{nomor_klasifikasi}}`, `{{nama_penandatangan}}`, `{{nip_penandatangan}}`, `{{jabatan_penandatangan}}`, juga dengan spasi seperti `{{ isi_surat }}`). Bila template menulis `{{nomor_surat}}/{{nomor_klasifikasi}}`, `{{nomor_surat}}` berisi nomor urutnya saja.
   - **Tabel berulang**: baris tabel yang setiap selnya berisi satu placeholder (mis. `{{no}} | {{nama_siswa}} | {{nisn}}`) menjadi isian tabel; pegawai menambah baris atau menempel langsung dari Excel, kolom nomor diisi 1, 2, 3 otomatis.
@@ -126,7 +131,7 @@ Sesuai MVP dan sebagian P1 PRD:
 - **Surat masuk**: tidak ada isian klasifikasi; kodenya diambil dari nomor surat (bila terdaftar di Klasifikasi Arsip). Susunan formulir sama dengan surat keluar.
 - **Unit kerja** yang hanya punya pengguna nonaktif dapat dihapus (penggunanya dilepas dari unit); jumlah pengguna nonaktif ditampilkan.
 - **Tambah surat ke berkas**: daftar surat langsung tampil (10 per halaman), kata kunci hanya mempersempit.
-- **Buat Surat**: isian pejabat di template (mis. "Nama Kepala Sudin", "NIP Kepala Sudin") terisi dari akun penanda tangan yang dipilih; bila datanya kosong diisi manual.
+- **Buat Surat**: nama, NIP, jabatan, dan pangkat penanda tangan di template (mis. "Nama Kepala Sudin", "NIP Kepala Sudin") terisi otomatis dari penanda tangan yang dipilih, tidak lagi diketik; penanda tangan dapat lebih dari satu atau diisi sendiri.
 - **Ikon aplikasi**: favicon dibuat persegi dan dipangkas dari ikon unggahan (32, 64, 180 px).
 
 ## Alur persuratan
@@ -143,10 +148,12 @@ Surat masuk:
 Surat keluar:
 
 1. **Seksi** (pelaksana, pejabat, TU) mencatat dan mengunggah drafnya di Surat Keluar. Status *Dicatat, menunggu pemeriksaan penaklik*.
-2. **Penaklik** memeriksa: **Setujui** (draf wajib sudah diunggah), atau **Perlu revisi**. Pembuat merevisi data, mengunggah draf baru, dan mengajukan kembali.
-3. **Pejabat** (atau pimpinan) memeriksa surat fisik dan memaraf; **pindaian surat berparaf diunggah**. Bila perlu revisi, dikembalikan ke pembuat dan setelah diperbaiki kembali ke pejabat.
+2. **Penaklik** memeriksa: **Setujui** atau **Perlu revisi**. Draf tidak wajib (penaklik dapat menyetujui tanpa draf). Pembuat merevisi data, mengunggah draf baru bila ada, dan mengajukan kembali.
+3. **Pejabat** (atau pimpinan) memeriksa surat fisik dan memaraf; pindaian surat berparaf boleh diunggah, **tidak wajib**. Bila perlu revisi, dikembalikan ke pembuat dan setelah diperbaiki kembali ke pejabat.
 4. Surat fisik berparaf diserahkan ke **sekretaris pimpinan** untuk ditandatangani kepala instansi (*Menunggu tanda tangan*).
-5. **Sekretaris pimpinan** (atau TU) mengunggah pindaian surat bertanda tangan dan mengisi nomor bila belum ada. Status **Selesai**. Pengiriman ke tujuan boleh dicatat setelahnya.
+5. **Sekretaris pimpinan** (atau TU) mengunggah pindaian surat bertanda tangan (**wajib**) dan mengisi nomor bila belum ada. Status **Selesai**. Pengiriman ke tujuan boleh dicatat setelahnya.
+
+Unggahan pada tahap sebelum tanda tangan kepala instansi (draf dan pindaian berparaf) **tidak wajib**: surat dapat diperiksa dan diparaf tanpa berkas, dan berkasnya boleh diunggah kemudian. Satu-satunya berkas yang wajib adalah pindaian surat bertanda tangan untuk menyatakan surat selesai.
 
 Setiap langkah tercatat di riwayat surat dan notifikasi dikirim ke pemegang peran berikutnya. Peran **Penaklik** dan **Sekretaris Pimpinan** (dan peran lain) ditetapkan admin di menu **Peran** atau **Pengguna**. Akun yang sudah ada tidak berubah; surat keluar lama yang sudah dipindai bertanda tangan menjadi *Selesai*, yang lain *Dicatat*.
 
