@@ -60,6 +60,21 @@ export const SISTEM_FIELDS = new Set([
   'penandatangan', 'penandatangan_nama', 'penandatangan_jabatan', 'penandatangan_nip', 'penandatangan_pangkat',
   'nama_penandatangan', 'jabatan_penandatangan', 'nip_penandatangan', 'pangkat_penandatangan',
 ]);
+/** Bagian data penanda tangan yang dapat menjadi placeholder. */
+export type SignerKind = 'nama' | 'jabatan' | 'nip' | 'pangkat';
+const SIGNER_RE = /^(?:(nama|jabatan|nip|pangkat)_(penandatangan|pejabat_penandatangan|pimpinan|kepala_(?:sudin|dinas|kantor|instansi|suku_dinas))|penandatangan_(nama|jabatan|nip|pangkat)|(penandatangan))(?:_([2-9]))?$/;
+/**
+ * Placeholder penanda tangan: nama, jabatan, NIP, atau pangkat, termasuk nama lazim kantor ({{nama_penandatangan}},
+ * {{nip_kepala_sudin}}, ...). Akhiran _2, _3, ... menunjuk penanda tangan kedua, ketiga, dan seterusnya (index 1, 2, ...).
+ */
+export function signerField(name: string): { kind: SignerKind; index: number } | null {
+  const m = SIGNER_RE.exec(name);
+  if (!m) return null;
+  return { kind: (m[1] || m[3] || 'nama') as SignerKind, index: m[5] ? Number(m[5]) - 1 : 0 };
+}
+/** Penanda tangan yang dikirim formulir: pengguna (id) atau data tambahan yang diisi sendiri. */
+export interface SignerInput { id?: number | null; nama?: string; jabatan?: string; nip?: string; pangkat?: string }
+export const MAX_SIGNERS = 6;
 /**
  * Isian template yang memuat data pejabat penanda tangan, mis. "Nama Kepala Sudin" atau "NIP Kepala Sudin". Dikenali dari nama atau
  * labelnya (ada kata kepala, pimpinan, pejabat, atau penanda tangan, dan kata nama, NIP, jabatan, atau pangkat). Isiannya diambil
@@ -84,8 +99,8 @@ export interface TemplateField {
   columns?: TableColumn[];
 }
 /** Isian yang diisi formulir bawaan atau sistem (tidak tampil sebagai isian template). Ditentukan dari nama agar berlaku juga untuk template lama. */
-export const isAutoField = (f: Pick<TemplateField, 'name' | 'type' | 'sistem'>) => f.type !== 'table' && (BAWAAN.has(f.name) || SISTEM_FIELDS.has(f.name) || Boolean(f.sistem));
-export const withBawaan = (fields: TemplateField[]) => fields.map((f) => ({ ...f, bawaan: f.type !== 'table' && BAWAAN.has(f.name), sistem: f.type !== 'table' && (SISTEM_FIELDS.has(f.name) || Boolean(f.sistem)) }));
+export const isAutoField = (f: Pick<TemplateField, 'name' | 'type' | 'sistem'>) => f.type !== 'table' && (BAWAAN.has(f.name) || SISTEM_FIELDS.has(f.name) || signerField(f.name) !== null || Boolean(f.sistem));
+export const withBawaan = (fields: TemplateField[]) => fields.map((f) => ({ ...f, bawaan: f.type !== 'table' && BAWAAN.has(f.name), sistem: f.type !== 'table' && (SISTEM_FIELDS.has(f.name) || signerField(f.name) !== null || Boolean(f.sistem)) }));
 
 /** Baris tabel isian dari nilai tersimpan (JSON). Nilai rusak dianggap kosong. */
 export function tableRows(raw: string | null | undefined): Record<string, string>[] {
@@ -235,4 +250,33 @@ export function nomorDraft(cfg: NumberingConfig, p: { urut: string; kode: string
   const mark = '\u0000URUT\u0000';
   return formatNomor({ ...cfg, digits: 0 }, { kode: p.kode, urut: 0, unit: p.unit, tglSurat: p.tglSurat, urutText: mark })
     .replace(mark, /^\d+$/.test(urut) ? urut.padStart(cfg.digits, '0') : urut || NOMOR_KOSONG);
+}
+
+/** Isian bawaan yang benar-benar dipakai template: hanya itu yang perlu ditampilkan di formulir Buat Surat. */
+export interface FormUses {
+  perihal: boolean; kepada: boolean; instansi: boolean; unit: boolean; tempat: boolean; tanggal: boolean; sifat: boolean; lampiran: boolean;
+  /** nomor: ada placeholder nomor (lengkap, urut, atau klasifikasi); urut: nomor urut ikut tertulis; kode: klasifikasi ikut tertulis. */
+  nomor: boolean; urut: boolean; kode: boolean;
+  /** Jumlah penanda tangan yang disebut template lewat nomor (0 = tidak ada placeholder penanda tangan). */
+  penandatangan: number;
+}
+export function formUses(fields: Pick<TemplateField, 'name' | 'type'>[]): FormUses {
+  const keys = new Set<string>();
+  let nomorLengkap = false;
+  let urut = false;
+  let penandatangan = 0;
+  for (const f of fields) {
+    if (f.type === 'table') continue;
+    const key = (BAWAAN_ALIAS as Record<string, string>)[f.name];
+    if (key) keys.add(key);
+    if (f.name === 'nomor_surat' || f.name === 'nomor') nomorLengkap = true;
+    if (f.name === 'nomor_urut') urut = true;
+    const s = signerField(f.name);
+    if (s) penandatangan = Math.max(penandatangan, s.index + 1);
+  }
+  return {
+    perihal: keys.has('perihal'), kepada: keys.has('kepada'), instansi: keys.has('instansi'), unit: keys.has('unit'), tempat: keys.has('tempat'),
+    tanggal: keys.has('tanggal'), sifat: keys.has('sifat'), lampiran: keys.has('lampiran'),
+    nomor: nomorLengkap || urut || keys.has('kode'), urut: nomorLengkap || urut, kode: nomorLengkap || keys.has('kode'), penandatangan,
+  };
 }

@@ -111,6 +111,11 @@ export function RichEditor({ id, value, onChange, label, invalid, describedBy, c
     editorProps: { attributes },
     onUpdate: ({ editor: e }) => onChange(e.isEmpty ? '' : e.getHTML()),
   });
+  // Nilai yang diubah dari luar (mis. draf dari bantuan AI) dimasukkan ke editor; ketikan sendiri tidak diulang.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (value !== (editor.isEmpty ? '' : editor.getHTML())) editor.commands.setContent(toHtml(value), { emitUpdate: false });
+  }, [editor, value]);
   // Galat dan petunjuk berubah setelah validasi; perbarui atribut tanpa membuat ulang editor.
   const attrKey = JSON.stringify(attributes);
   useEffect(() => {

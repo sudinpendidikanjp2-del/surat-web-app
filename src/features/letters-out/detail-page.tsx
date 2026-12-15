@@ -54,8 +54,8 @@ function nextStep(d: LetterOutDetail, open: (k: Dlg) => void): NextStepInfo {
     ? { title: 'Surat sudah ditandatangani. Catat pengirimannya.', desc: 'Catat cara dan tanggal surat dikirim kepada tujuan (boleh dilewati bila diambil langsung).', primary: { label: 'Catat Pengiriman', onClick: () => open('send') } }
     : { quiet: true, title: 'Surat sudah selesai ditandatangani', desc: 'Pembuat surat atau Tata Usaha mencatat pengirimannya.' };
   if (s === 'DICATAT') {
-    if (c.periksa) return { title: 'Surat dari seksi menunggu pemeriksaan Anda', desc: has(d, 'DRAF') ? 'Periksa draf, lalu setujui atau minta revisi dengan catatan.' : 'Draf belum diunggah. Anda dapat meminta revisi agar seksi mengunggahnya.', primary: { label: 'Periksa Surat', onClick: () => open('periksa') } };
-    if (!has(d, 'DRAF') && c.kategori.includes('DRAF')) return { title: 'Unggah draf surat', desc: 'Penaklik baru dapat memeriksa setelah draf diunggah.', primary: { label: 'Unggah Draf', onClick: () => open('upload') } };
+    if (c.periksa) return { title: 'Surat dari seksi menunggu pemeriksaan Anda', desc: has(d, 'DRAF') ? 'Periksa draf, lalu setujui atau minta revisi dengan catatan.' : 'Draf belum diunggah (tidak wajib). Anda dapat tetap menyetujui, atau meminta revisi agar seksi mengunggahnya.', primary: { label: 'Periksa Surat', onClick: () => open('periksa') } };
+    if (!has(d, 'DRAF') && c.kategori.includes('DRAF')) return { title: 'Unggah draf surat (tidak wajib)', desc: 'Pemeriksaan dapat berjalan tanpa draf. Unggah bila ada agar penaklik dapat membacanya.', primary: { label: 'Unggah Draf', onClick: () => open('upload') } };
     return { quiet: true, title: 'Menunggu pemeriksaan penaklik', desc: 'Tidak ada yang perlu Anda lakukan sekarang.' };
   }
   if (OUT_REVISI.includes(s)) {
@@ -104,7 +104,6 @@ function DecisionDialog({ id, who, onClose, withScan }: { id: number; who: 'pena
       confirmLabel={aksi === 'setuju' ? (withScan ? 'Simpan Paraf' : 'Setujui Surat') : 'Minta Revisi'} pending={act.isPending}
       onConfirm={() => {
         if (aksi === 'revisi' && !catatan.trim()) return setErr('Tulis bagian yang perlu direvisi.');
-        if (aksi === 'setuju' && withScan && !files.length) return setErr('Unggah pindaian surat yang sudah diparaf.');
         setErr(''); act.mutate();
       }}>
       <Choices legend="Keputusan">
@@ -113,7 +112,7 @@ function DecisionDialog({ id, who, onClose, withScan }: { id: number; who: 'pena
           <ChoiceRow><RadioGroupItem value="revisi" /><span><span className="font-semibold">Perlu revisi</span><span className="block text-muted-foreground">Dikembalikan kepada pembuat surat untuk diperbaiki.</span></span></ChoiceRow>
         </RadioGroup>
       </Choices>
-      {aksi === 'setuju' && withScan && <div className="flex flex-col gap-2"><span className="font-bold">Pindaian surat berparaf <span className="font-normal text-muted-foreground">(wajib)</span></span><FilePicker files={files} onChange={setFiles} accept=".pdf,.png,.jpg,.jpeg" /></div>}
+      {aksi === 'setuju' && withScan && <div className="flex flex-col gap-2"><span className="font-bold">Pindaian surat berparaf <span className="font-normal text-muted-foreground">(tidak wajib; boleh diunggah kemudian)</span></span><FilePicker files={files} onChange={setFiles} accept=".pdf,.png,.jpg,.jpeg" /></div>}
       <Field label={aksi === 'revisi' ? 'Bagian yang perlu direvisi' : 'Catatan'} required={aksi === 'revisi'}>{(p) => <Textarea {...p} rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)} />}</Field>
     </ActionDialog>
   );

@@ -96,7 +96,12 @@ export const klasifikasiRepo = (db: Db): KlasifikasiRepo => ({
     const w = kWhere(f);
     return db.all<Klasifikasi>(`SELECT ${K_COLS} FROM klasifikasi k WHERE ${w.sql} ORDER BY k.kode LIMIT 20000`, w.params);
   },
-  options: () => db.all('SELECT kode,nama FROM klasifikasi WHERE aktif ORDER BY kode'),
+  // terakhir: kapan kode ini terakhir dipakai surat (untuk menyarankan kode yang sering dipakai).
+  options: () => db.all(
+    `SELECT k.kode, k.nama,
+            GREATEST((SELECT max(lo.created_at) FROM letters_out lo WHERE upper(lo.kode_klasifikasi)=upper(k.kode)),
+                     (SELECT max(li.created_at) FROM letters_in li WHERE upper(li.kode_klasifikasi)=upper(k.kode))) AS terakhir
+       FROM klasifikasi k WHERE k.aktif ORDER BY k.kode`),
   find: (id) => db.one<Klasifikasi>(`SELECT ${K_COLS} FROM klasifikasi k WHERE k.id=$1`, [id]),
   remove: async (id) => Boolean((await db.q('DELETE FROM klasifikasi WHERE id=$1', [id])).rowCount),
   idByKode: async (kode) => (await db.one<{ id: number }>('SELECT id FROM klasifikasi WHERE upper(kode)=upper($1)', [kode.trim()]))?.id ?? null,

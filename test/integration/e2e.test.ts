@@ -137,7 +137,6 @@ test('alur wajib dipatuhi: tidak bisa selesai tanpa syarat, tidak bisa melompati
   const none = await andi.call('POST', '/api/letters-out', draft);
   const st = async () => (await andi.get(`/api/letters-out/${none.id}`)).letter.status;
   assert.equal(await st(), 'DICATAT');
-  await expectStatus(penaklik.post(`/api/letters-out/${none.id}/periksa`, { aksi: 'setuju' }), 400); // draf belum diunggah
   await expectStatus(andi.post(`/api/letters-out/${none.id}/periksa`, { aksi: 'setuju' }), 403);
   await expectStatus(tu.post(`/api/letters-out/${none.id}/kirim`, { metode: 'Email' }), 409);
   await expectStatus(kasi.call('POST', `/api/letters-out/${none.id}/paraf`, outForm({ aksi: 'setuju' })), 403); // belum giliran pejabat
@@ -148,7 +147,6 @@ test('alur wajib dipatuhi: tidak bisa selesai tanpa syarat, tidak bisa melompati
   await expectStatus(penaklik.post(`/api/letters-out/${none.id}/periksa`, { aksi: 'revisi' }), 400);
   await penaklik.post(`/api/letters-out/${none.id}/periksa`, { aksi: 'setuju' });
   assert.equal(await st(), 'PEMERIKSAAN_PEJABAT');
-  await expectStatus(kasi.call('POST', `/api/letters-out/${none.id}/paraf`, outForm({ aksi: 'setuju' })), 400); // pindaian paraf wajib
   const pr = outForm({ aksi: 'revisi', catatan: 'Perbaiki tujuan' });
   await kasi.call('POST', `/api/letters-out/${none.id}/paraf`, pr);
   assert.equal(await st(), 'REVISI_PEJABAT');
@@ -165,6 +163,18 @@ test('alur wajib dipatuhi: tidak bisa selesai tanpa syarat, tidak bisa melompati
   assert.equal(done.letter.nomor_surat, 'SEK/9/2026');
   assert.deepEqual(done.approvals.map((a: any) => a.aksi), ['PENAKLIK_SETUJU', 'PEJABAT_REVISI', 'PARAF', 'SELESAI']);
   await expectStatus(andi.post(`/api/letters-out/${none.id}/batal`, { alasan: 'x' }), 409);
+  // Unggahan sebelum tanda tangan kepala instansi tidak wajib: penaklik menyetujui tanpa draf, pejabat memaraf tanpa pindaian.
+  // Hanya pindaian surat bertanda tangan yang tetap wajib untuk menyatakan surat selesai.
+  const tanpa = await andi.call('POST', '/api/letters-out', outForm({ nomor_mode: 'manual', nomor_surat: 'SEK/10/2026', perihal: 'Tanpa berkas', tujuan: 'Kepala', tgl_surat: '2026-10-08' }));
+  const stTanpa = async () => (await andi.get(`/api/letters-out/${tanpa.id}`)).letter.status;
+  await penaklik.post(`/api/letters-out/${tanpa.id}/periksa`, { aksi: 'setuju' });
+  assert.equal(await stTanpa(), 'PEMERIKSAAN_PEJABAT');
+  await kasi.call('POST', `/api/letters-out/${tanpa.id}/paraf`, outForm({ aksi: 'setuju' }));
+  assert.equal(await stTanpa(), 'MENUNGGU_TTD');
+  await expectStatus(sek.call('POST', `/api/letters-out/${tanpa.id}/selesaikan`, outForm({})), 400);
+  const ttd2 = outForm({}); ttd2.append('files', new Blob(['%PDF-1.4 ttd']), 'ttd.pdf');
+  await sek.call('POST', `/api/letters-out/${tanpa.id}/selesaikan`, ttd2);
+  assert.equal(await stTanpa(), 'SELESAI');
   const b = await tu.call('POST', '/api/letters-out', outForm({ nomor_mode: 'nanti', perihal: 'Batal', tujuan: 'K', tgl_surat: '2026-10-08' }));
   await expectStatus(tu.post(`/api/letters-out/${b.id}/batal`, {}), 400);
   await tu.post(`/api/letters-out/${b.id}/batal`, { alasan: 'Tidak jadi' });

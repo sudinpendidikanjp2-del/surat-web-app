@@ -43,7 +43,7 @@ export function NewLetterOutPage() {
   return (
     <Page className="max-w-3xl">
       <PageHeader back={{ href: '/surat-keluar', label: 'Surat Keluar' }} title="Catat surat keluar"
-        intro={l ? `Surat balasan untuk ${l.no_agenda}: ${l.perihal}.` : 'Unggah surat dari seksi: nomor, tujuan, perihal, dan drafnya. Penaklik lalu memeriksa, pejabat memaraf, dan kepala instansi menandatangani.'}>
+        intro={l ? `Surat balasan untuk ${l.no_agenda}: ${l.perihal}.` : 'Unggah surat dari seksi: nomor, tujuan, perihal, dan drafnya (draf tidak wajib). Penaklik lalu memeriksa, pejabat memaraf, dan kepala instansi menandatangani.'}>
         <Button asChild variant="outline"><Link href={dari ? `/buat-surat?dari=${dari}` : '/buat-surat'}><FilePenLineIcon aria-hidden /> Belum ada suratnya? Buat dari Template</Link></Button>
       </PageHeader>
       {dari && src.isPending ? <Loading /> : (
