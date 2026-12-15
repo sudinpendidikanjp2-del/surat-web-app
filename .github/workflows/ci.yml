@@ -72,9 +72,11 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.proxy.yml config --quiet
       - name: Build image
         run: docker build -t surat-web-app:ci .
-      - name: Smoke test image (non-root, server dan entrypoint ada)
+      # Container mulai sebagai root (agar pemilik folder data dapat diperbaiki); entrypoint menurunkan aplikasi ke pengguna node
+      # dengan setpriv. Uji memeriksa pengguna yang sebenarnya menjalankan aplikasi, bukan pengguna awal container.
+      - name: Smoke test image (aplikasi berjalan non-root, server dan entrypoint ada)
         run: |
-          docker run --rm --entrypoint sh surat-web-app:ci -c 'test "$(id -u)" != 0 && test -f server.js && test -x /usr/local/bin/sisurat && command -v soffice'
-          docker run --rm --entrypoint node surat-web-app:ci -e "console.log(process.version, require('node:os').userInfo().username)"
+          docker run --rm --entrypoint sh surat-web-app:ci -c 'test "$(setpriv --reuid=node --regid=node --init-groups -- id -u)" != 0 && test -f server.js && test -x /usr/local/bin/sisurat && command -v soffice'
+          docker run --rm --entrypoint setpriv surat-web-app:ci --reuid=node --regid=node --init-groups -- node -e "const u = require('node:os').userInfo(); if (u.uid === 0) process.exit(1); console.log(process.version, u.username)"
       - name: Modul dan berkas data saat berjalan lengkap (worker OCR, MuPDF, pdfkit)
         run: docker run --rm surat-web-app:ci check
